@@ -92,6 +92,9 @@ func main() {
 		diff(o)
 	case cmd == "snapshot" && len(words) == 2:
 		snapshot(words[0], words[1])
+	case cmd == "rules" && len(words) == 2:
+		o.Dir = words[0]
+		writeRules(o, words[1])
 	case cmd == "" && flags == 0 && ui.Interactive():
 		ui.Banner(version, "find · ask · fix  |  "+shortDir("."))
 		pick, err := menu()

@@ -13,6 +13,7 @@ import (
 
 	"github.com/Madis-O/CORVUS/live"
 	"github.com/Madis-O/CORVUS/report"
+	"github.com/Madis-O/CORVUS/rules"
 	"github.com/Madis-O/CORVUS/scan"
 	"github.com/Madis-O/CORVUS/sink"
 	"github.com/Madis-O/CORVUS/ui"
@@ -102,4 +103,26 @@ func snapshot(context, path string) {
 		log.Fatal(err)
 	}
 	fmt.Println("wrote", ui.Clean(path)+", no secrets in there but its still a map of your cluster. dont commit it")
+}
+
+func writeRules(o options, dir string) {
+	r, err := look(o.Options)
+	if err != nil {
+		log.Fatal(err)
+	}
+	say(r)
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		log.Fatal(err)
+	}
+	for name, make := range map[string]func([]scan.Chain) ([]byte, error){"falco.yaml": rules.Falco, "audit-policy.yaml": rules.Audit} {
+		raw, err := make(r.Chains)
+		if err != nil {
+			log.Fatal(err)
+		}
+		path := filepath.Join(dir, name)
+		if err := os.WriteFile(path, raw, 0o644); err != nil {
+			log.Fatal(err)
+		}
+		fmt.Println("wrote", ui.Clean(path))
+	}
 }
