@@ -4,6 +4,7 @@
 package main
 
 import (
+	"errors"
 	"fmt"
 	"log"
 	"os"
@@ -65,6 +66,26 @@ func say(r *scan.Result) {
 	}
 	for _, d := range r.Dropped {
 		log.Print(ui.Clean(d))
+	}
+}
+
+func diff(o options) {
+	side := func(o scan.Options) *scan.Result {
+		r, err := look(o)
+		if errors.Is(err, scan.ErrNoDoors) {
+			return &scan.Result{}
+		}
+		if err != nil {
+			log.Fatal(err)
+		}
+		say(r)
+		return r
+	}
+	yaml := side(scan.Options{Dir: o.Dir, From: o.From, Minor: o.Minor})
+	real := side(scan.Options{Live: o.Live, From: o.From, Minor: o.Minor})
+	sink.Diff(os.Stdout, yaml.Chains, real.Chains)
+	if o.fail == "any" && len(sink.Missing(real.Chains, yaml.Chains)) > 0 {
+		os.Exit(3)
 	}
 }
 

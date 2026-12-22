@@ -87,6 +87,9 @@ func main() {
 		run(o)
 	case cmd == "run" && len(words) == 0 && o.Live != "":
 		run(o)
+	case cmd == "diff" && len(words) == 1 && o.Live != "":
+		o.Dir = words[0]
+		diff(o)
 	case cmd == "snapshot" && len(words) == 2:
 		snapshot(words[0], words[1])
 	case cmd == "" && flags == 0 && ui.Interactive():

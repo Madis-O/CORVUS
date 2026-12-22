@@ -7,6 +7,7 @@ const help = `usage: corvus [command] [flags]
 
   run <folder>              find the ways in, in a folder of k8s yaml or a snapshot
   run --live <context>      same, but straight from a real cluster, only reads
+  diff <folder> --live <c>  which chains are only in your yaml, or only on the cluster
   snapshot <context> <file> save what CORVUS sees of a cluster, to scan it later or somewhere else
 
 flags:
