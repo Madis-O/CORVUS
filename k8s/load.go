@@ -16,6 +16,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/Madis-O/CORVUS/cloud"
 	"go.yaml.in/yaml/v3"
 )
 
@@ -33,7 +34,7 @@ type template struct {
 }
 
 func newCluster() *Cluster {
-	return &Cluster{Roles: builtin(), Clouds: map[SA]string{}, Level: map[string]string{}, Where: map[string]string{},
+	return &Cluster{Roles: builtin(), Clouds: map[SA]string{}, AWS: cloud.New(), Level: map[string]string{}, Where: map[string]string{},
 		automount: map[SA]*bool{}, labels: map[string]map[string]string{}, aggregates: map[string][]map[string]string{}}
 }
 
@@ -54,6 +55,22 @@ func Load(dir string) (*Cluster, error) {
 	})
 	if err != nil {
 		return nil, err
+	}
+	if iam, err := cloud.LoadDir(dir); err == nil && iam != nil {
+		for k, v := range iam.Policies {
+			c.AWS.Policies[k] = v
+		}
+		for _, r := range iam.Roles {
+			c.AWS.AddRole(r)
+		}
+	}
+	// if Terraform didnt spell out the 12-digit AWS account id, borrow it from the K8s SA annotation
+	for _, ref := range c.Clouds {
+		if arn, ok := strings.CutPrefix(ref, "aws "); ok {
+			if r, found := c.AWS.FindRole(arn); found && strings.Contains(r.ARN, ":000000000000:") {
+				r.ARN = arn
+			}
+		}
 	}
 	return c, c.finish(dir)
 }
@@ -128,6 +145,24 @@ func (c *Cluster) add(n *yaml.Node) error {
 
 	case "CorvusSnapshot":
 		return n.Decode(&struct{ Minor *int }{&c.Minor})
+
+	case "CorvusAWSIAM":
+		var o struct {
+			Roles    []cloud.Role               `yaml:"roles"`
+			Policies map[string]cloud.PolicyDoc `yaml:"policies"`
+		}
+		if err := n.Decode(&o); err != nil {
+			return err
+		}
+		for k, v := range o.Policies {
+			c.AWS.Policies[k] = v
+		}
+		for _, r := range o.Roles {
+			if r.Source == "" {
+				r.Source = c.file
+			}
+			c.AWS.AddRole(r)
+		}
 
 	case "Pod":
 		var o template

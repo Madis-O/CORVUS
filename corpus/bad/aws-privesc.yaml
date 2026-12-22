@@ -1,0 +1,22 @@
+#aws-privesc.yaml  IRSA role has iam:PassRole + lambda create/invoke -> cloud-admin
+#want: cloud aws-privesc > cloud-admin
+
+{kind: Namespace, apiVersion: v1, metadata: {name: a, labels: {pod-security.kubernetes.io/enforce: restricted}}}
+---
+{kind: ServiceAccount, apiVersion: v1, metadata: {name: web, namespace: a, annotations: {eks.amazonaws.com/role-arn: arn:aws:iam::123456789012:role/ci}}}
+---
+{kind: Pod, apiVersion: v1, metadata: {name: web, namespace: a, labels: {app: web}}, spec: {serviceAccountName: web, automountServiceAccountToken: false, containers: [{name: c, image: nginx}]}}
+---
+{kind: Service, apiVersion: v1, metadata: {name: web, namespace: a}, spec: {type: LoadBalancer, selector: {app: web}, ports: [{port: 80}]}}
+---
+kind: CorvusAWSIAM
+roles:
+  - name: ci
+    arn: arn:aws:iam::123456789012:role/ci
+    inline:
+      - name: deploy-lambda
+        doc:
+          Statement:
+            - Effect: Allow
+              Action: ["iam:PassRole", "lambda:CreateFunction", "lambda:InvokeFunction"]
+              Resource: "*"

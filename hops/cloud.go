@@ -19,7 +19,7 @@ func cloud(c *k8s.Cluster) []graph.Edge {
 		if role == "" || strings.HasPrefix(role, "azure ") && p.Labels["azure.workload.identity/use"] != "true" {
 			continue
 		}
-		out = append(out, graph.Edge{From: p.ID(), To: "cloud/" + role, How: "cloud", Src: p.SA.ID(),
+		out = append(out, graph.Edge{From: p.ID(), To: resolveAWSNode(c, role), How: "cloud", Src: p.SA.ID(),
 			Why: p.SA.ID() + " is tied to " + role, Fix: []string{"give " + p.ID() + " an account without the cloud role"},
 			Look: look, Blind: true})
 	}
@@ -31,7 +31,7 @@ func cloud(c *k8s.Cluster) []graph.Edge {
 	for _, e := range append(runPod(c), tokenReq(c)...) {
 		if role := roles[e.To]; role != "" {
 			e.Why += ", and " + e.To + " is tied to " + role
-			e.To = "cloud/" + role
+			e.To = resolveAWSNode(c, role)
 			out = append(out, e)
 		}
 	}

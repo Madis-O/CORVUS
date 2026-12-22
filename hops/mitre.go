@@ -24,5 +24,9 @@ var Mitre = map[string]string{
 	"node":        "T1528",
 	"cloud":       "T1078.004",
 	"imds":        "T1552.005",
+	"aws-admin":   "T1078.004",
+	"aws-privesc": "T1098",
+	"aws-assume":  "T1550.001",
+	"aws-secrets": "T1552.005",
 	"admin":       "T1078",
 }

@@ -1,0 +1,16 @@
+#aws-admin.yaml  IRSA role has AdministratorAccess straight out of the pod
+#want: cloud aws-admin > cloud-admin
+
+{kind: Namespace, apiVersion: v1, metadata: {name: a, labels: {pod-security.kubernetes.io/enforce: restricted}}}
+---
+{kind: ServiceAccount, apiVersion: v1, metadata: {name: web, namespace: a, annotations: {eks.amazonaws.com/role-arn: arn:aws:iam::123456789012:role/web-admin}}}
+---
+{kind: Pod, apiVersion: v1, metadata: {name: web, namespace: a, labels: {app: web}}, spec: {serviceAccountName: web, automountServiceAccountToken: false, containers: [{name: c, image: nginx}]}}
+---
+{kind: Service, apiVersion: v1, metadata: {name: web, namespace: a}, spec: {type: LoadBalancer, selector: {app: web}, ports: [{port: 80}]}}
+---
+kind: CorvusAWSIAM
+roles:
+  - name: web-admin
+    arn: arn:aws:iam::123456789012:role/web-admin
+    attached: ["arn:aws:iam::aws:policy/AdministratorAccess"]

@@ -6,20 +6,22 @@ package hops
 import "strings"
 
 const (
-	Crown      = "cluster-admin"
-	anyNode    = "node/any"
-	allSecrets = "secrets/everywhere"
-	sysSecrets = "secrets/kube-system"
+	Crown        = "cluster-admin"
+	cloudAdmin   = "cloud-admin"
+	anyNode      = "node/any"
+	allSecrets   = "secrets/everywhere"
+	cloudSecrets = "cloud-secrets"
+	sysSecrets   = "secrets/kube-system"
 )
 
 // 0 = nothing special
 func Rank(id string) int {
 	switch {
-	case id == Crown:
+	case id == Crown || id == cloudAdmin:
 		return 5
 	case strings.HasPrefix(id, "node/"):
 		return 4
-	case id == allSecrets:
+	case id == allSecrets || id == cloudSecrets:
 		return 3
 	case id == sysSecrets:
 		return 2

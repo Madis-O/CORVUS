@@ -1,0 +1,31 @@
+#aws-assume.yaml  IRSA role assumes prod-admin role -> cloud-admin
+#want: cloud aws-assume aws-admin > cloud-admin
+
+{kind: Namespace, apiVersion: v1, metadata: {name: a, labels: {pod-security.kubernetes.io/enforce: restricted}}}
+---
+{kind: ServiceAccount, apiVersion: v1, metadata: {name: web, namespace: a, annotations: {eks.amazonaws.com/role-arn: arn:aws:iam::123456789012:role/app}}}
+---
+{kind: Pod, apiVersion: v1, metadata: {name: web, namespace: a, labels: {app: web}}, spec: {serviceAccountName: web, automountServiceAccountToken: false, containers: [{name: c, image: nginx}]}}
+---
+{kind: Service, apiVersion: v1, metadata: {name: web, namespace: a}, spec: {type: LoadBalancer, selector: {app: web}, ports: [{port: 80}]}}
+---
+kind: CorvusAWSIAM
+roles:
+  - name: app
+    arn: arn:aws:iam::123456789012:role/app
+    inline:
+      - name: assume-prod
+        doc:
+          Statement:
+            - Effect: Allow
+              Action: "sts:AssumeRole"
+              Resource: "arn:aws:iam::123456789012:role/prod-admin"
+  - name: prod-admin
+    arn: arn:aws:iam::123456789012:role/prod-admin
+    attached: ["arn:aws:iam::aws:policy/AdministratorAccess"]
+    trust:
+      Statement:
+        - Effect: Allow
+          Principal:
+            AWS: "arn:aws:iam::123456789012:role/app"
+          Action: "sts:AssumeRole"

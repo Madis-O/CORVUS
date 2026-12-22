@@ -6,6 +6,8 @@ package k8s
 import (
 	"cmp"
 	"slices"
+
+	"github.com/Madis-O/CORVUS/cloud"
 )
 
 type Cluster struct {
@@ -17,6 +19,7 @@ type Cluster struct {
 	Roles    map[string][]Rule // "ns/name", cluster roles are "/name"
 	Bindings []Binding
 	Clouds   map[SA]string     // account -> the cloud role it can become
+	AWS      *cloud.IAM        // optional AWS IAM roles & policies loaded from .tf / .json
 	Level    map[string]string // namespace -> pod security level it enforces
 	Policies []string          // admission rules CORVUS cant read
 	Mutators []string          // webhooks that rewrite what gets created
