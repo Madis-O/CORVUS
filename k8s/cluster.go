@@ -18,8 +18,10 @@ type Cluster struct {
 	Level    map[string]string // namespace -> pod security level it enforces
 	Where    map[string]string // id -> file:line
 
-	file      string // the one its reading right now
-	automount map[SA]*bool
+	file       string // the one its reading right now
+	automount  map[SA]*bool
+	labels     map[string]map[string]string   // cluster role -> its labels
+	aggregates map[string][]map[string]string // cluster role -> picks up roles with these labels
 }
 
 type SA struct{ NS, Name string }

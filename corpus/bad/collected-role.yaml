@@ -1,0 +1,16 @@
+#collected-role.yaml  an empty role that collects a very big one
+#want: token admin > cluster-admin
+
+{kind: Namespace, apiVersion: v1, metadata: {name: a, labels: {pod-security.kubernetes.io/enforce: baseline}}}
+---
+{kind: ServiceAccount, apiVersion: v1, metadata: {name: web, namespace: a}}
+---
+{kind: Pod, apiVersion: v1, metadata: {name: web, namespace: a, labels: {app: web}}, spec: {serviceAccountName: web, containers: [{name: c, image: nginx}]}}
+---
+{kind: Service, apiVersion: v1, metadata: {name: web, namespace: a}, spec: {type: LoadBalancer, selector: {app: web}, ports: [{port: 80}]}}
+---
+{kind: ClusterRole, apiVersion: rbac.authorization.k8s.io/v1, metadata: {name: r}, aggregationRule: {clusterRoleSelectors: [{matchLabels: {collect: me}}]}, rules: []}
+---
+{kind: ClusterRole, apiVersion: rbac.authorization.k8s.io/v1, metadata: {name: big, labels: {collect: me}}, rules: [{apiGroups: ["*"], resources: ["*"], verbs: ["*"]}]}
+---
+{kind: ClusterRoleBinding, apiVersion: rbac.authorization.k8s.io/v1, metadata: {name: b}, roleRef: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: r}, subjects: [{kind: ServiceAccount, name: web, namespace: a}]}

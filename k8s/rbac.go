@@ -5,6 +5,7 @@ package k8s
 
 import (
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 )
@@ -54,6 +55,33 @@ func builtin() map[string][]Rule {
 }
 
 const rbacGroup = "rbac.authorization.k8s.io"
+
+// some cluster roles just collect the rules of others by label. twice, cause a collector can collect a collector
+func (c *Cluster) aggregate() {
+	const std = rbacGroup + "/aggregate-to-"
+	yes := func(names ...string) (out []map[string]string) {
+		for _, n := range names {
+			out = append(out, map[string]string{std + n: "true"})
+		}
+		return out
+	}
+	pick := map[string][]map[string]string{"/view": yes("view"), "/edit": yes("edit", "view"), "/admin": yes("admin", "edit", "view")}
+	own := maps.Clone(c.Roles)
+	for key, sel := range c.aggregates {
+		pick[key], own[key] = sel, nil // k8s throws away whatever rules it had itself
+	}
+	for range 2 {
+		for key, sel := range pick {
+			rules := slices.Clone(own[key])
+			for _, other := range slices.Sorted(maps.Keys(c.labels)) {
+				if other != key && slices.ContainsFunc(sel, func(want map[string]string) bool { return len(want) > 0 && HasAll(c.labels[other], want) }) {
+					rules = append(rules, c.Roles[other]...)
+				}
+			}
+			c.Roles[key] = rules
+		}
+	}
+}
 
 func HasAll(got, want map[string]string) bool {
 	for k, v := range want {

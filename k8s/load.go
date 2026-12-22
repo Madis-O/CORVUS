@@ -27,7 +27,7 @@ type template struct {
 
 func newCluster() *Cluster {
 	return &Cluster{Roles: builtin(), Level: map[string]string{}, Where: map[string]string{},
-		automount: map[SA]*bool{}}
+		automount: map[SA]*bool{}, labels: map[string]map[string]string{}, aggregates: map[string][]map[string]string{}}
 }
 
 // a folder with yaml, or one file
@@ -55,6 +55,7 @@ func (c *Cluster) finish(from string) error {
 	if len(c.Pods) == 0 {
 		return fmt.Errorf("no pods in %s, wrong folder?", from)
 	}
+	c.aggregate()
 	return nil
 }
 
@@ -212,6 +213,11 @@ func (c *Cluster) add(n *yaml.Node) error {
 		var o struct {
 			Metadata meta
 			Rules    []Rule
+			Agg      struct {
+				Selectors []struct {
+					Labels map[string]string `yaml:"matchLabels"`
+				} `yaml:"clusterRoleSelectors"`
+			} `yaml:"aggregationRule"`
 		}
 		if err := n.Decode(&o); err != nil {
 			return err
@@ -219,6 +225,11 @@ func (c *Cluster) add(n *yaml.Node) error {
 		key := "/" + o.Metadata.Name
 		if head.Kind == "Role" {
 			key = ns(o.Metadata) + key
+		} else {
+			c.labels[key] = o.Metadata.Labels
+			for _, s := range o.Agg.Selectors {
+				c.aggregates[key] = append(c.aggregates[key], s.Labels)
+			}
 		}
 		c.Roles[key] = o.Rules
 
