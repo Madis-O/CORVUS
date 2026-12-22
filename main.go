@@ -1,0 +1,46 @@
+//main.go  CORVUS central entry point
+// Reads a folder of k8s yaml, builds the attack graph and prints every way in.
+
+package main
+
+import (
+	"fmt"
+	"log"
+	"os"
+
+	"github.com/Madis-O/CORVUS/hops"
+	"github.com/Madis-O/CORVUS/k8s"
+	"github.com/Madis-O/CORVUS/sink"
+)
+
+func main() {
+	log.SetFlags(0)
+	log.SetPrefix("corvus: ")
+
+	if len(os.Args) != 3 || os.Args[1] != "run" {
+		log.Fatal("usage: corvus run <folder with k8s yaml>")
+	}
+	c, err := k8s.Load(os.Args[2])
+	if err != nil {
+		log.Fatal(err)
+	}
+	for _, n := range c.Notes() {
+		log.Print("heads up, ", n)
+	}
+
+	// nothing exposed is not the same as safe, so dont pretend it is
+	entries := c.Exposed()
+	if len(entries) == 0 {
+		log.Fatalf("%d pods but none behind a NodePort or LoadBalancer, no idea where to start", len(c.Pods))
+	}
+
+	g := hops.Build(c)
+	found := 0
+	for _, p := range entries {
+		if path := g.Path(p.ID(), hops.Crown); path != nil {
+			found++
+			sink.Card(os.Stdout, found, path)
+		}
+	}
+	fmt.Printf("%d exposed, %d with a way to %s\n", len(entries), found, hops.Crown)
+}
