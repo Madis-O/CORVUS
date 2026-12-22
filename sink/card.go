@@ -15,6 +15,9 @@ func Card(w io.Writer, n int, path []graph.Edge) {
 	for i, e := range path {
 		fmt.Fprintf(w, "  hop %d  %-7s %s -> %s\n", i+1, e.How, e.From, e.To)
 		fmt.Fprintf(w, "         why     %s\n", e.Why)
+		if e.Asked {
+			fmt.Fprintln(w, "         asked   real cluster says yes")
+		}
 	}
 	fmt.Fprintln(w)
 }

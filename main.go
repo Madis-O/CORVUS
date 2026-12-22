@@ -10,6 +10,7 @@ import (
 
 	"github.com/Madis-O/CORVUS/hops"
 	"github.com/Madis-O/CORVUS/k8s"
+	"github.com/Madis-O/CORVUS/live"
 	"github.com/Madis-O/CORVUS/sink"
 )
 
@@ -17,8 +18,9 @@ func main() {
 	log.SetFlags(0)
 	log.SetPrefix("corvus: ")
 
-	if len(os.Args) != 3 || os.Args[1] != "run" {
-		log.Fatal("usage: corvus run <folder with k8s yaml>")
+	asking := len(os.Args) == 5 && os.Args[3] == "--ask"
+	if len(os.Args) != 3 && !asking || os.Args[1] != "run" {
+		log.Fatal("usage: corvus run <folder with k8s yaml> [--ask <kubectl context>]")
 	}
 	c, err := k8s.Load(os.Args[2])
 	if err != nil {
@@ -35,6 +37,16 @@ func main() {
 	}
 
 	g := hops.Build(c)
+	if asking {
+		checked, no, err := live.Check(os.Args[4], g)
+		if err != nil {
+			log.Fatal(err)
+		}
+		for _, a := range no {
+			log.Printf("yaml says %s, real cluster says no. dropped", a)
+		}
+		g = checked
+	}
 	var starts []string
 	for _, p := range entries {
 		if path := g.Path(p.ID(), hops.Crown); path != nil {

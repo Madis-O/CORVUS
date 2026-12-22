@@ -27,7 +27,7 @@ Reads a folder of k8s yaml, builds a graph of who can get to what, and prints th
          why     * on * from clusterrolebinding/runner-admin
 ```
 
-It says `MAYBE` because nothing gets proven yet, it only reads yaml. And no chain doesn't mean you're safe, it knows 6 tricks so far. It only looks for account tokens in secrets (not other passwords), and only checks `privileged: true` for node access (no hostPath or Linux caps yet). No AWS yet either.
+It says `MAYBE` because nothing gets proven yet. Yaml can be old too, so with `--ask` it checks every arrow about rights against a real cluster and drops the ones that get a no. It only asks, it doesn't change anything. That still isn't proof, and it doesn't go looking for rights the yaml doesn't know about. And no chain doesn't mean you're safe, it knows 6 tricks so far. It only looks for account tokens in secrets (not other passwords), and only checks `privileged: true` for node access (no hostPath or Linux caps yet). No AWS yet either.
 
 ## Where it's going
 
@@ -48,6 +48,9 @@ go build -o corvus .
 ./corvus run lab/old-token     # someone left a token in a secret
 ./corvus run lab/priv-pod      # zero RBAC rights, but the pod runs privileged on the same node as runner
 ./corvus run lab/choke         # three apps, three ways in, one fix
+
+# check it against a real cluster too, needs kubectl. you always name the cluster yourself
+./corvus run ./infra --ask my-cluster
 ```
 
 Helm or kustomize? Render it to plain yaml first. Don't deploy anything from `lab/` anywhere you care about.
@@ -57,6 +60,7 @@ Helm or kustomize? Render it to plain yaml first. Don't deploy anything from `la
 - `k8s/` reads the yaml and works out who can do what
 - `hops/` the attacker tricks, one file each
 - `graph/` the graph, the path finding and what to cut
+- `live/` asks a real cluster if the yaml is right
 - `sink/` what you see on screen
 - `lab/` small broken clusters to test on
 

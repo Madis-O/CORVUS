@@ -3,12 +3,18 @@
 
 package graph
 
-import "slices"
+import (
+	"slices"
+
+	"github.com/Madis-O/CORVUS/k8s"
+)
 
 type Edge struct {
 	From, To string
 	How, Why string
-	Fix      string // what kills this arrow, empty = nothing sane
+	Fix      string  // what kills this arrow, empty = nothing sane
+	Ask      k8s.Ask // what a real cluster can confirm, empty = not about rights
+	Asked    bool    // and it said yes
 }
 
 type Graph map[string][]Edge

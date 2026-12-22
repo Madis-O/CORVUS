@@ -16,9 +16,10 @@ func exec(c *k8s.Cluster) []graph.Edge {
 	for _, sa := range c.SAs() {
 		for _, g := range c.Grants(sa, "create", "", "pods/exec") {
 			for _, p := range c.Pods {
-				if (g.NS == "" || g.NS == p.NS) && named(g.Names, p.Name) {
+				if name, ok := named(g.Names, p.Name); ok && (g.NS == "" || g.NS == p.NS) {
 					out = append(out, graph.Edge{From: sa.ID(), To: p.ID(), How: "exec",
-						Why: "pods/exec from " + g.Via, Fix: "take pods/exec away from " + g.Via})
+						Why: "pods/exec from " + g.Via, Fix: "take pods/exec away from " + g.Via,
+						Ask: k8s.Ask{SA: sa, Verb: "create", Resource: "pods", Sub: "exec", NS: p.NS, Name: name}})
 				}
 			}
 		}
@@ -27,8 +28,15 @@ func exec(c *k8s.Cluster) []graph.Edge {
 }
 
 // a deployment called web makes pods called web-abc123, so the start has to count too
-func named(names []string, pod string) bool {
-	return len(names) == 0 || slices.ContainsFunc(names, func(n string) bool {
+func named(names []string, pod string) (string, bool) {
+	if len(names) == 0 {
+		return "", true
+	}
+	i := slices.IndexFunc(names, func(n string) bool {
 		return n == pod || strings.HasPrefix(n, pod+"-")
 	})
+	if i < 0 {
+		return "", false
+	}
+	return names[i], true
 }
