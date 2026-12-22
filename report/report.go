@@ -1,5 +1,5 @@
 //report.go  Same result, but for a file
-// One shape for json, markdown, html, sarif and the mcp.
+// One shape for json, markdown, html, sarif and the mcp. Also remembers a run, so the next one can say whats new.
 
 package report
 
@@ -32,6 +32,7 @@ type Chain struct {
 	From    string `json:"from"`
 	To      string `json:"to"`
 	Door    string `json:"door"`
+	New     bool   `json:"new,omitempty"`
 	Hops    []Hop  `json:"hops"`
 }
 
@@ -72,7 +73,7 @@ func From(r *scan.Result, version string) Report {
 		Fix: Fix{r.Single, r.Plan, r.Left}, Notes: r.Notes, Dropped: r.Dropped}
 	for _, c := range r.Chains {
 		goal := c.Goal()
-		ch := Chain{Verdict: "maybe", From: goal.From, To: goal.To, Door: c.Door}
+		ch := Chain{Verdict: "maybe", From: goal.From, To: goal.To, Door: c.Door, New: c.New}
 		for _, e := range c.Path {
 			ch.Hops = append(ch.Hops, Hop{From: e.From, To: e.To, Trick: e.How, Attack: hops.Mitre[e.How], Why: e.Why, At: r.Where[e.Src],
 				Checked: e.Asked, Blind: e.Blind, Look: e.Look, Fix: e.Fix, Revoke: e.Revoke})
@@ -110,4 +111,27 @@ func JSON(w io.Writer, r Report) error {
 	enc.SetEscapeHTML(false)
 	enc.SetIndent("", "  ")
 	return enc.Encode(r)
+}
+
+// Compare marks the chains that werent in an older json report. same door to the same place counts as the same chain
+func Compare(r *scan.Result, path string) error {
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return err
+	}
+	var old Report
+	if err := json.Unmarshal(raw, &old); err != nil {
+		return fmt.Errorf("%s: %w", path, err)
+	}
+	if old.Tool != "corvus" {
+		return fmt.Errorf("%s isnt a corvus json report", path)
+	}
+	known := map[scan.Goal]bool{}
+	for _, c := range old.Chains {
+		known[scan.Goal{From: c.From, To: c.To}] = true
+	}
+	for i := range r.Chains {
+		r.Chains[i].New = !known[r.Chains[i].Goal()]
+	}
+	return nil
 }

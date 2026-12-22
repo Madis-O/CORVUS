@@ -27,6 +27,7 @@ type Options struct {
 type Chain struct {
 	Door string
 	Path []graph.Edge
+	New  bool // wasnt in the baseline
 }
 
 // where it starts and the worst place it ends, thats what makes a chain the same chain
@@ -145,4 +146,14 @@ func (r *Result) fill(g graph.Graph, doors []door) {
 		r.Plan, left = g.Plan(starts, hops.Worst)
 		r.Left = len(left)
 	}
+}
+
+func (r *Result) New() int {
+	n := 0
+	for _, c := range r.Chains {
+		if c.New {
+			n++
+		}
+	}
+	return n
 }

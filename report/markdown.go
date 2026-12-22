@@ -24,7 +24,11 @@ func markdown(w io.Writer, r Report) error {
 		fmt.Fprintf(&b, "\nStill %d chains left after that.\n", r.Fix.Left)
 	}
 	for i, c := range r.Chains {
-		fmt.Fprintf(&b, "\n## %d. %s -> %s\n\nGets in through %s.\n\n| hop | how | look for |\n|---|---|---|\n", i+1, md(c.From), md(c.To), md(c.Door))
+		tag := ""
+		if c.New {
+			tag = " (new)"
+		}
+		fmt.Fprintf(&b, "\n## %d. %s -> %s%s\n\nGets in through %s.\n\n| hop | how | look for |\n|---|---|---|\n", i+1, md(c.From), md(c.To), tag, md(c.Door))
 		for _, h := range c.Hops {
 			look := md(h.Look)
 			if h.Blind {

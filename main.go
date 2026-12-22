@@ -31,6 +31,8 @@ func main() {
 	fs.StringVar(&o.Ask, "ask", "", "")
 	fs.StringVar(&o.From, "from", "", "")
 	fs.StringVar(&o.out, "out", "", "")
+	fs.StringVar(&o.baseline, "baseline", "", "")
+	fs.StringVar(&o.fail, "fail", "", "")
 	k8sVersion := fs.String("k8s", "", "")
 	theme := fs.String("theme", saved.Theme, "")
 	showVersion := fs.Bool("version", false, "")
@@ -63,6 +65,12 @@ func main() {
 		if _, err := fmt.Sscanf(*k8sVersion, "1.%d", &o.Minor); err != nil {
 			usage("--k8s has to look like 1.34")
 		}
+	}
+	if o.fail != "" && o.fail != "any" && o.fail != "new" {
+		usage("--fail is any or new")
+	}
+	if o.fail == "new" && o.baseline == "" {
+		usage("--fail new needs a --baseline to compare with")
 	}
 
 	cmd := ""

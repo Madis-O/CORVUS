@@ -17,7 +17,7 @@ func Card(w io.Writer, n int, c scan.Chain, down map[string]bool, where map[stri
 	path := c.Path
 	last := len(path) - 1
 	fmt.Fprintf(w, "\n%s %s  %s %s %s  %s\n", ui.Maybe("[MAYBE]"), ui.Accent(fmt.Sprintf("#%d", n)),
-		ui.Text(ui.Clean(path[0].From)), ui.Muted("->"), ui.Crown(ui.Clean(path[last].To)), ui.Muted(plural(len(path), "hop")))
+		ui.Text(ui.Clean(path[0].From)), ui.Muted("->"), ui.Crown(ui.Clean(path[last].To)), ui.Muted(plural(len(path), "hop"))+fresh(c.New))
 	fmt.Fprintf(w, "  %s %s\n", ui.Muted("door  :"), ui.Text(ui.Clean(c.Door)))
 	if down[path[0].From] {
 		note(w, path[0].From)
@@ -54,6 +54,13 @@ func Card(w io.Writer, n int, c scan.Chain, down map[string]bool, where map[stri
 		color = ui.Maybe
 	}
 	fmt.Fprintf(w, "  %s %s\n", ui.Muted("seen  :"), color(line))
+}
+
+func fresh(is bool) string {
+	if !is {
+		return ""
+	}
+	return "  " + ui.Maybe("new")
 }
 
 func note(w io.Writer, pod string) {

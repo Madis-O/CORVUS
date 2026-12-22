@@ -11,6 +11,8 @@ flags:
   --ask <context>     check the yaml with a real cluster, only asks, changes nothing
   --from <id>         pretend this is already owned, like pod/web/shop or sa/ci/runner
   --out <files>       write a report, .json .md .html .sarif, comma for more than one
+  --baseline <json>   an older json report, marks whats new since then
+  --fail <any|new>    exit 3 when there are chains, or only when there are new ones
   --k8s <1.x>         which k8s its for, older ones have extra holes
   --theme <name>      dark, light or mono, NO_COLOR works too
   --version           print the version and stop
@@ -20,4 +22,5 @@ examples:
   corvus                                          menu
   corvus run ./infra                              scan a folder
   corvus run ./infra --ask my-cluster             scan and check with a real cluster
+  corvus run ./infra --baseline old.json --fail new   for in your pipeline
 `

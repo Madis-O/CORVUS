@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"log"
 	"os"
+	"path/filepath"
 	"strings"
 
 	"github.com/Madis-O/CORVUS/report"
@@ -17,7 +18,7 @@ import (
 
 type options struct {
 	scan.Options
-	out string
+	out, baseline, fail string
 }
 
 func run(o options) {
@@ -25,8 +26,16 @@ func run(o options) {
 	if err != nil {
 		log.Fatal(err)
 	}
+	if o.baseline != "" {
+		if err := report.Compare(r, o.baseline); err != nil {
+			log.Fatal(err)
+		}
+	}
 	say(r)
 	sink.Print(os.Stdout, r)
+	if o.baseline != "" {
+		fmt.Println(ui.Text(fmt.Sprintf("%d new since %s", r.New(), ui.Clean(filepath.Base(o.baseline)))))
+	}
 	if o.out != "" {
 		for _, path := range strings.Split(o.out, ",") {
 			if err := report.Write(path, report.From(r, version)); err != nil {
@@ -34,6 +43,10 @@ func run(o options) {
 			}
 			fmt.Println(ui.Muted("wrote " + ui.Clean(path)))
 		}
+	}
+	// 1 is broken and 2 is a typo, so your pipeline can tell the difference
+	if o.fail == "any" && len(r.Chains) > 0 || o.fail == "new" && r.New() > 0 {
+		os.Exit(3)
 	}
 }
 

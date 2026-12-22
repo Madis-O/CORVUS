@@ -33,7 +33,7 @@ ol { padding-left:20px } li { margin:8px 0 }
 <p class="muted">{{.Fix.Left}} of {{len .Chains}} chains left after it.</p></div>{{end}}
 {{if .Chains}}<h2>Chains</h2>{{end}}
 {{range $i, $c := .Chains}}<details class="chain"{{if lt $i 5}} open{{end}}>
-<summary>#{{inc $i}} <span class="id">{{.From}}</span> &rarr; <span class="id {{if bad .To}}bad{{else}}blind{{end}}">{{.To}}</span></summary>
+<summary>#{{inc $i}} <span class="id">{{.From}}</span> &rarr; <span class="id {{if bad .To}}bad{{else}}blind{{end}}">{{.To}}</span>{{if .New}} <span class="bad">new</span>{{end}}</summary>
 <p class="muted">Gets in through {{.Door}}</p>
 <div class="road">{{range .Hops}}<span class="dot id">{{.From}}</span><span class="how">{{.Trick}} &rarr;</span>{{end}}<span class="dot end id">{{.To}}</span></div>
 <ol>{{range .Hops}}<li><b>{{.Trick}}</b> <span class="muted">{{.Attack}}</span> {{.Why}}{{if .Checked}} <span class="muted">(real cluster says yes)</span>{{end}}{{if .At}} <code class="muted">{{.At}}</code>{{end}}<br>
