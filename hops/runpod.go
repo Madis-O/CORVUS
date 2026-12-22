@@ -1,5 +1,6 @@
 //runpod.go  Account -> every account next to it
 // If you can make pods you pick which account they run as. k8s never asks if thats ok.
+// A deployment or a job counts too, k8s makes the pod for you then.
 
 package hops
 
@@ -12,6 +13,13 @@ import (
 
 var makers = []struct{ group, plural, kind string }{
 	{"", "pods", "Pod"},
+	{"apps", "deployments", "Deployment"},
+	{"apps", "daemonsets", "DaemonSet"},
+	{"apps", "statefulsets", "StatefulSet"},
+	{"apps", "replicasets", "ReplicaSet"},
+	{"batch", "jobs", "Job"},
+	{"batch", "cronjobs", "CronJob"},
+	{"", "replicationcontrollers", "ReplicationController"},
 }
 
 // one binding that lets you start pods, with everything it lets you do it with
