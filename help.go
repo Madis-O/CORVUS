@@ -10,6 +10,7 @@ const help = `usage: corvus [command] [flags]
   diff <folder> --live <c>  which chains are only in your yaml, or only on the cluster
   snapshot <context> <file> save what CORVUS sees of a cluster, to scan it later or somewhere else
   rules <folder> <outdir>   make Falco rules and an audit policy for the chains it finds
+  mcp                       for your ai editor, talks over stdin, only reads yaml
 
 flags:
   --ask <context>     check the yaml with a real cluster, only asks, changes nothing

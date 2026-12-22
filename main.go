@@ -11,6 +11,7 @@ import (
 	"log"
 	"os"
 
+	"github.com/Madis-O/CORVUS/mcp"
 	"github.com/Madis-O/CORVUS/ui"
 )
 
@@ -95,6 +96,10 @@ func main() {
 	case cmd == "rules" && len(words) == 2:
 		o.Dir = words[0]
 		writeRules(o, words[1])
+	case cmd == "mcp" && len(words) == 0:
+		if err := mcp.Serve(os.Stdin, os.Stdout, version); err != nil {
+			log.Fatal(err)
+		}
 	case cmd == "" && flags == 0 && ui.Interactive():
 		ui.Banner(version, "find · ask · fix  |  "+shortDir("."))
 		pick, err := menu()
