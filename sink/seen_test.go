@@ -19,7 +19,7 @@ func TestSeen(t *testing.T) {
 		"only the safe":  {[]bool{true, true, true, false}, "1 of 4 hops, first one at hop 4", true},
 		"second room":    {[]bool{true, false, true, false}, "2 of 4 hops, first one at hop 2", false},
 		"front door":     {[]bool{false, false}, "2 of 2 hops, first one at hop 1", false},
-		"no cameras":     {[]bool{true, true}, "sees nothing", true},
+		"all blind":      {[]bool{true, true}, "sees nothing", true},
 		"just the crown": {[]bool{false}, "1 of 1 hop, first one at hop 1", true},
 	} {
 		var path []graph.Edge
