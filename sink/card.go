@@ -40,6 +40,12 @@ func Card(w io.Writer, n int, path []graph.Edge, down map[string]bool) {
 			note(w, e.To)
 		}
 	}
+	line, late := seen(path)
+	color := ui.Text
+	if late {
+		color = ui.Maybe
+	}
+	fmt.Fprintf(w, "  %s %s\n", ui.Muted("seen  :"), color(line))
 }
 
 func note(w io.Writer, pod string) {
