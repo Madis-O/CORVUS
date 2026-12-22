@@ -1,5 +1,5 @@
 //escape.go  Pod -> node
-// Privileged, or a folder from the node. The walls to the machine are down.
+// Privileged, a bad capability or a folder from the node. The walls to the machine are down.
 
 package hops
 

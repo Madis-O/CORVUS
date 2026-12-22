@@ -27,9 +27,10 @@ type Hole struct{ Why, Fix string }
 
 type security struct {
 	Privileged bool
-	User       *int64  `yaml:"runAsUser"`
-	NonRoot    *bool   `yaml:"runAsNonRoot"`
-	Groups     []int64 `yaml:"supplementalGroups"`
+	User       *int64                       `yaml:"runAsUser"`
+	NonRoot    *bool                        `yaml:"runAsNonRoot"`
+	Groups     []int64                      `yaml:"supplementalGroups"`
+	Caps       struct{ Add, Drop []string } `yaml:"capabilities"`
 }
 
 type container struct {
@@ -60,7 +61,9 @@ type podSpec struct {
 	OldSA       string   `yaml:"serviceAccount"` // old name for the same thing, k8s still takes it
 	Automount   *bool    `yaml:"automountServiceAccountToken"`
 	NodeName    string   `yaml:"nodeName"`
+	HostPID     bool     `yaml:"hostPID"`
 	HostNetwork bool     `yaml:"hostNetwork"`
+	HostUsers   *bool    `yaml:"hostUsers"`
 	Security    security `yaml:"securityContext"`
 	Containers  []container
 	Init        []container `yaml:"initContainers"`
@@ -114,7 +117,14 @@ func (s podSpec) hostPort() bool {
 	return false
 }
 
+// caps that get you onto the node on their own
+var badCaps = []string{"ALL", "SYS_ADMIN", "SYS_MODULE", "SYS_RAWIO", "DAC_READ_SEARCH"}
+
 func (s podSpec) holes(id string) []Hole {
+	// own user namespace = root in here is nobody out there
+	if s.HostUsers != nil && !*s.HostUsers {
+		return nil
+	}
 	var out []Hole
 	add := func(h Hole) {
 		if !slices.Contains(out, h) {
@@ -126,7 +136,13 @@ func (s podSpec) holes(id string) []Hole {
 			add(Hole{"container runs privileged, walls to the node are down", "turn off privileged in " + id})
 		}
 		if s.nobody(c) {
-			continue // not root, so most host files dont do anything for you
+			continue // not root, so the caps and most host files dont do anything for you
+		}
+		for _, raw := range c.Security.Caps.Add {
+			name := strings.TrimPrefix(strings.ToUpper(raw), "CAP_")
+			if slices.Contains(badCaps, name) || name == "SYS_PTRACE" && s.HostPID {
+				add(Hole{"container has " + name + ", thats enough to get to the node", "drop " + name + " in " + id})
+			}
 		}
 		for _, m := range c.Mounts {
 			for _, v := range s.Volumes {
