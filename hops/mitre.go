@@ -13,6 +13,7 @@ var Mitre = map[string]string{
 	"privpod":   "T1611",
 	"secret":    "T1552.007",
 	"plant":     "T1528",
+	"tokenreq":  "T1528",
 	"escape":    "T1611",
 	"node":      "T1528",
 	"admin":     "T1078",
