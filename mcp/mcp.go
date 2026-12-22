@@ -9,6 +9,7 @@ import (
 	"errors"
 	"io"
 
+	"github.com/Madis-O/CORVUS/patch"
 	"github.com/Madis-O/CORVUS/report"
 	"github.com/Madis-O/CORVUS/scan"
 )
@@ -49,6 +50,15 @@ var tools = []obj{
 		"inputSchema": obj{"type": "object", "required": []string{"path", "baseline"}, "properties": obj{
 			"path":     text("Folder with yaml, or one file"),
 			"baseline": text("The older json report"),
+		}},
+		"annotations": obj{"readOnlyHint": true, "openWorldHint": false},
+	},
+	{
+		"name":        "suggest_patches",
+		"description": "Generate ready-to-review ValidatingAdmissionPolicy (CEL), Pod Security Admission, NetworkPolicy yaml and kubectl commands for the minimal fix set.",
+		"inputSchema": obj{"type": "object", "required": []string{"path"}, "properties": obj{
+			"path": text("Folder with yaml, or one file"),
+			"from": text("Optional starting pod or service account"),
 		}},
 		"annotations": obj{"readOnlyHint": true, "openWorldHint": false},
 	},
@@ -93,7 +103,7 @@ func handle(q request, version string, answer obj) {
 	case "tools/list":
 		answer["result"] = obj{"tools": tools}
 	case "tools/call":
-		if q.Params.Name != "scan_manifests" && q.Params.Name != "new_chains" {
+		if q.Params.Name != "scan_manifests" && q.Params.Name != "new_chains" && q.Params.Name != "suggest_patches" {
 			answer["error"] = obj{"code": -32602, "message": "no tool called " + q.Params.Name}
 			return
 		}
@@ -109,17 +119,21 @@ func handle(q request, version string, answer obj) {
 	}
 }
 
-func call(tool string, a args, version string) (report.Report, error) {
+func call(tool string, a args, version string) (any, error) {
 	if a.Path == "" {
-		return report.Report{}, errors.New("path is missing")
+		return nil, errors.New("path is missing")
 	}
 	r, err := scan.Run(scan.Options{Dir: a.Path, From: a.From})
 	if err != nil {
-		return report.Report{}, err
+		return nil, err
+	}
+	if tool == "suggest_patches" {
+		b := patch.Generate(r)
+		return obj{"fixes": b.Fixes, "guardrails_yaml": string(b.Guardrails), "commands_sh": string(b.Commands)}, nil
 	}
 	if tool == "new_chains" {
 		if err := report.Compare(r, a.Baseline); err != nil {
-			return report.Report{}, err
+			return nil, err
 		}
 	}
 	return report.From(r, version), nil

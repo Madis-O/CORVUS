@@ -10,6 +10,7 @@ const help = `usage: corvus [command] [flags]
   diff <folder> --live <c>  which chains are only in your yaml, or only on the cluster
   snapshot <context> <file> save what CORVUS sees of a cluster, to scan it later or somewhere else
   rules <folder> <outdir>        make Falco, Tetragon and audit policy rules for what it finds
+  patch <folder> <outdir>        make ValidatingAdmissionPolicy (CEL), PSA, NetworkPolicy and kubectl fixes
   verify-audit <folder> <jsonl>  check a real k8s audit.jsonl against the chains CORVUS found
   mcp                       for your ai editor, talks over stdin, only reads yaml
 

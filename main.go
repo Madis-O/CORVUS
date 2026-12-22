@@ -99,6 +99,9 @@ func main() {
 	case cmd == "verify-audit" && len(words) == 2:
 		o.Dir = words[0]
 		verifyAudit(o, words[1])
+	case cmd == "patch" && len(words) == 2:
+		o.Dir = words[0]
+		writePatch(o, words[1])
 	case cmd == "mcp" && len(words) == 0:
 		if err := mcp.Serve(os.Stdin, os.Stdout, version); err != nil {
 			log.Fatal(err)

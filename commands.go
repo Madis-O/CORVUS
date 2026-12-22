@@ -12,6 +12,7 @@ import (
 	"strings"
 
 	"github.com/Madis-O/CORVUS/live"
+	"github.com/Madis-O/CORVUS/patch"
 	"github.com/Madis-O/CORVUS/report"
 	"github.com/Madis-O/CORVUS/rules"
 	"github.com/Madis-O/CORVUS/scan"
@@ -149,5 +150,24 @@ func verifyAudit(o options, logPath string) {
 	rep.Format(os.Stdout)
 	if o.fail == "any" && rep.Missed > 0 {
 		os.Exit(3)
+	}
+}
+
+func writePatch(o options, dir string) {
+	r, err := look(o.Options)
+	if err != nil {
+		log.Fatal(err)
+	}
+	say(r)
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		log.Fatal(err)
+	}
+	b := patch.Generate(r)
+	for name, raw := range map[string][]byte{"guardrails.yaml": b.Guardrails, "commands.sh": b.Commands} {
+		p := filepath.Join(dir, name)
+		if err := os.WriteFile(p, raw, 0o644); err != nil {
+			log.Fatal(err)
+		}
+		fmt.Println("wrote", ui.Clean(p))
 	}
 }
