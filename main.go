@@ -133,6 +133,7 @@ func run(dir, context string) {
 	if len(chains) > 0 {
 		fixes, left := g.Cut(starts, hops.Crown)
 		sink.Fix(os.Stdout, fixes, left, len(chains))
+		sink.Revoke(os.Stdout, chains)
 		sink.Watch(os.Stdout, chains)
 	}
 	sink.Check(os.Stdout, tokens)

@@ -16,6 +16,7 @@ type Edge struct {
 	Look     string   // what you see in the audit log when someone does this
 	Blind    bool     // audit log cant see it, Look says what can
 	Noise    []string // when an alert on this is worth it, and when it just spams you
+	Revoke   []string // a key that keeps working after the fix. which one first, then what to do
 	Ask      k8s.Ask  // what a real cluster can confirm, empty = not about rights
 	Asked    bool     // and it said yes
 }

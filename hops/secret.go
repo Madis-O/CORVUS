@@ -21,7 +21,13 @@ func secret(c *k8s.Cluster) []graph.Edge {
 						out = append(out, graph.Edge{From: sa.ID(), To: s.SA.ID(), How: "secret",
 							Why: verb + " secrets from " + g.Via + ", token is in " + s.Name,
 							Fix: "take reading secrets away from " + g.Via, Look: verb + " secrets in " + s.SA.NS + " by " + sa.User(),
-							Ask: k8s.Ask{SA: sa, Verb: verb, Resource: "secrets", NS: s.SA.NS, Name: s.Name}})
+							Ask: k8s.Ask{SA: sa, Verb: verb, Resource: "secrets", NS: s.SA.NS, Name: s.Name},
+							Revoke: []string{
+								"secret/" + s.SA.NS + "/" + s.Name + ", key to " + s.SA.ID(),
+								"delete it and take it out of your yaml, apply the same one again and the old copy works again",
+								"replacing pods doesnt kill it, this key isnt tied to a pod",
+								"then check everything " + s.SA.User() + " did in the audit log",
+							}})
 					}
 				}
 			}
