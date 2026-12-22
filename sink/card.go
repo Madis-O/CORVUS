@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 
+	"github.com/Madis-O/CORVUS/hops"
 	"github.com/Madis-O/CORVUS/scan"
 	"github.com/Madis-O/CORVUS/ui"
 )
@@ -37,10 +38,11 @@ func Card(w io.Writer, n int, c scan.Chain, down map[string]bool, where map[stri
 			at = "  " + ui.Dim(ui.Clean(line))
 		}
 		fmt.Fprintf(w, "          %s%s\n", ui.Muted(ui.Clean(why)), at)
+		id := "  " + ui.Dim(hops.Mitre[e.How])
 		if e.Blind {
-			fmt.Fprintf(w, "          %s %s\n", ui.Maybe("blind spot"), ui.Text("not in the audit log. "+ui.Clean(e.Look)))
+			fmt.Fprintf(w, "          %s %s\n", ui.Maybe("blind spot"), ui.Text("not in the audit log. "+ui.Clean(e.Look))+id)
 		} else {
-			fmt.Fprintf(w, "          %s %s\n", ui.Accent("look for"), ui.Text(ui.Clean(e.Look)))
+			fmt.Fprintf(w, "          %s %s\n", ui.Accent("look for"), ui.Text(ui.Clean(e.Look))+id)
 		}
 		if down[e.To] {
 			note(w, e.To)

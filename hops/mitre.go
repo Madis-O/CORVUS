@@ -1,0 +1,14 @@
+//mitre.go  Trick -> ATT&CK
+// So you can paste it straight into a ticket.
+
+package hops
+
+var Mitre = map[string]string{
+	"token":  "T1528",
+	"exec":   "T1609",
+	"runpod": "T1610",
+	"secret": "T1552.007",
+	"escape": "T1611",
+	"node":   "T1528",
+	"admin":  "T1078",
+}

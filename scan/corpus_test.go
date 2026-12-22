@@ -9,6 +9,8 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+
+	"github.com/Madis-O/CORVUS/hops"
 )
 
 var want = regexp.MustCompile(`(?m)^#want: (.*?)\r?$`)
@@ -18,6 +20,7 @@ func TestCorpus(t *testing.T) {
 	if len(files) == 0 {
 		t.Fatal("where did the corpus go")
 	}
+	covered := map[string]bool{}
 	for _, f := range files {
 		t.Run(filepath.Base(f), func(t *testing.T) {
 			raw, err := os.ReadFile(f)
@@ -33,6 +36,7 @@ func TestCorpus(t *testing.T) {
 				var how []string
 				for _, e := range c.Path {
 					how = append(how, e.How)
+					covered[e.How] = true
 					if e.Look == "" || !e.Blind && !strings.Contains(e.Look, "system:serviceaccount:") {
 						t.Errorf("%s doesnt say what to look for or who, %q", e.How, e.Look)
 					}
@@ -46,5 +50,10 @@ func TestCorpus(t *testing.T) {
 				t.Errorf("found a chain but no way to close it")
 			}
 		})
+	}
+	for how := range hops.Mitre {
+		if !covered[how] {
+			t.Errorf("no file in the corpus uses %s", how)
+		}
 	}
 }
