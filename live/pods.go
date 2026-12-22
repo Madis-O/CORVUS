@@ -28,6 +28,7 @@ type livePod struct {
 		HostNetwork        bool
 		HostUsers          *bool
 		Containers         []struct {
+			Image           string
 			SecurityContext struct {
 				Privileged bool
 				Caps       struct{ Add []string } `json:"capabilities"`
@@ -152,7 +153,7 @@ func (l PodList) up(p k8s.Pod) bool {
 	return false
 }
 
-// LiveState returns live running pods matching p (running container, mounted token, nodes, hostNetwork, escape spec).
+// LivePodInfo returns live running pods matching p (running container, mounted token, images, nodes, hostNetwork, escape spec).
 type LivePodInfo struct {
 	Found       bool
 	Running     bool
@@ -160,11 +161,13 @@ type LivePodInfo struct {
 	HostNetwork bool
 	HasEscape   bool
 	Nodes       []string
+	Images      []string
 }
 
 func (l PodList) Info(p k8s.Pod) LivePodInfo {
 	var info LivePodInfo
 	seenNode := map[string]bool{}
+	seenImg := map[string]bool{}
 	for _, i := range l.Items {
 		if !i.is(p) || i.Status.Phase == "Succeeded" || i.Status.Phase == "Failed" {
 			continue
@@ -192,6 +195,12 @@ func (l PodList) Info(p k8s.Pod) LivePodInfo {
 		if i.Spec.NodeName != "" && !seenNode[i.Spec.NodeName] {
 			seenNode[i.Spec.NodeName] = true
 			info.Nodes = append(info.Nodes, i.Spec.NodeName)
+		}
+		for _, ctr := range i.Spec.Containers {
+			if ctr.Image != "" && !seenImg[ctr.Image] {
+				seenImg[ctr.Image] = true
+				info.Images = append(info.Images, ctr.Image)
+			}
 		}
 	}
 	return info

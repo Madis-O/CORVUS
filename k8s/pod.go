@@ -18,6 +18,7 @@ type Pod struct {
 	Holes          []Hole   // ways out to the node
 	HostPort       bool     // reachable on the nodes own ip
 	HostNetwork    bool     // shares the nodes network stack, skips NetworkPolicies and IMDSv2 hop limit
+	Images         []string // container images in the pod spec
 	Nodes          []string // empty = could be anywhere
 	Running        bool     // came from a real cluster
 	Stale          bool     // yaml says no token, the running one still has it
@@ -38,6 +39,7 @@ type security struct {
 }
 
 type container struct {
+	Image    string
 	Security security `yaml:"securityContext"`
 	Ports    []struct {
 		Container int `yaml:"containerPort"`
@@ -119,6 +121,16 @@ func (s podSpec) hostPort() bool {
 		}
 	}
 	return false
+}
+
+func (s podSpec) images() []string {
+	var out []string
+	for _, c := range s.Containers {
+		if c.Image != "" && !slices.Contains(out, c.Image) {
+			out = append(out, c.Image)
+		}
+	}
+	return out
 }
 
 // caps that get you onto the node on their own
