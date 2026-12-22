@@ -78,3 +78,17 @@ func (c *Cluster) Guarded(ns string) bool {
 
 // can this pod really get out, or does k8s refuse to start it
 func (c *Cluster) Escapes(p Pod) bool { return len(p.Holes) > 0 && !c.Guarded(p.NS) }
+
+// a namespace where nobody stops a privileged pod. these two are in every cluster, yaml or not
+func (c *Cluster) OpenNS() (string, bool) {
+	names := []string{"default", "kube-system"}
+	for _, sa := range c.SAs() {
+		names = append(names, sa.NS)
+	}
+	for _, ns := range names {
+		if !c.Guarded(ns) {
+			return ns, true
+		}
+	}
+	return "", false
+}

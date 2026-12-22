@@ -1,6 +1,11 @@
 #choke.yaml  Three ways in, one fix
 # blog, shop and api all end up at runner, each with a different trick. Broken on purpose.
 
+# ci refuses privileged pods. without that shop brings its own and theres no single fix anymore
+apiVersion: v1
+kind: Namespace
+metadata: { name: ci, labels: { pod-security.kubernetes.io/enforce: baseline } }
+---
 apiVersion: v1
 kind: ServiceAccount
 metadata: { name: blog, namespace: web }

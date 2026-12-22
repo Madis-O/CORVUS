@@ -12,7 +12,7 @@ import (
 )
 
 var all = []func(*k8s.Cluster) []graph.Edge{
-	admin, token, exec, runPod, secret,
+	admin, token, exec, runPod, privPod, secret,
 	escape, node,
 }
 
