@@ -18,8 +18,10 @@ func menu() (o options, err error) {
 	for {
 		pick, ok := ui.Select("Action", []ui.Item{
 			{Label: "Scan a folder", Desc: "Find the chains in your k8s yaml", Value: "scan"},
-			{Label: "Scan + ask cluster", Desc: "Same, but check the yaml with a real cluster", Value: "ask"},
+			{Label: "Prove a cluster", Desc: "Verify every hop read-only (PROVEN / LIKELY / BLOCKED)", Value: "prove"},
+			{Label: "Scan + ask cluster", Desc: "Check your yaml against a real cluster", Value: "ask"},
 			{Label: "Scan a cluster", Desc: "No yaml, straight from the real thing, only reads", Value: "live"},
+			{Label: "Update CORVUS", Desc: "Pull and rebuild the latest commit from GitHub", Value: "update"},
 			{Label: "Color theme", Desc: "dark, light or mono", Value: "theme"},
 			{Label: "Exit"},
 		})
@@ -32,6 +34,12 @@ func menu() (o options, err error) {
 			}
 			continue
 		}
+		if pick == "update" {
+			if runUpdate(false) {
+				return o, nil
+			}
+			continue
+		}
 		context := ""
 		if pick != "scan" {
 			if context, err = pickCluster(); err != nil {
@@ -40,6 +48,10 @@ func menu() (o options, err error) {
 			if context == "" {
 				continue
 			}
+		}
+		if pick == "prove" {
+			o.Live, o.Prove = context, context
+			return o, nil
 		}
 		if pick == "live" {
 			o.Live = context

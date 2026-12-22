@@ -3,3 +3,5 @@
 kubeconfig*
 corvus
 corvus.exe
+corvus.exe.*.old
+corvus.exe.new

@@ -13,6 +13,7 @@ import (
 
 	"github.com/Madis-O/CORVUS/mcp"
 	"github.com/Madis-O/CORVUS/ui"
+	"github.com/Madis-O/CORVUS/update"
 )
 
 // set at build: go build -ldflags "-X main.version=0.1.0"
@@ -21,6 +22,7 @@ var version = "dev"
 func main() {
 	log.SetFlags(0)
 	log.SetPrefix(ui.LogPrefix() + "corvus: ")
+	update.CleanupOld()
 
 	saved, err := loadSettings()
 	if err != nil {
@@ -38,6 +40,7 @@ func main() {
 	fs.StringVar(&o.fail, "fail", "", "")
 	k8sVersion := fs.String("k8s", "", "")
 	theme := fs.String("theme", saved.Theme, "")
+	checkOnly := fs.Bool("check", false, "")
 	showVersion := fs.Bool("version", false, "")
 	words, err := parse(fs, os.Args[1:])
 	if errors.Is(err, flag.ErrHelp) {
@@ -119,12 +122,14 @@ func main() {
 	case cmd == "patch" && len(words) == 2:
 		o.Dir = words[0]
 		writePatch(o, words[1])
+	case cmd == "update" && len(words) == 0:
+		runUpdate(*checkOnly)
 	case cmd == "mcp" && len(words) == 0:
 		if err := mcp.Serve(os.Stdin, os.Stdout, version); err != nil {
 			log.Fatal(err)
 		}
 	case cmd == "" && flags == 0 && ui.Interactive():
-		ui.Banner(version, "find · ask · fix  |  "+shortDir("."))
+		ui.Banner(version, "find · prove · fix  |  "+shortDir("."))
 		pick, err := menu()
 		if err != nil {
 			log.Fatal(err)

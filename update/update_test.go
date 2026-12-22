@@ -1,0 +1,72 @@
+//update_test.go  Self-updater tests
+// Covers GitHub commit API parsing, zip-slip protection, binary swap, and Windows .old cleanup.
+
+package update
+
+import (
+	"archive/zip"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"testing"
+)
+
+func TestFetchLatest(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.Write([]byte(`{"sha":"abcdef1234567890","commit":{"message":"new hop: something cool\n\ndetails"}}`))
+	}))
+	defer srv.Close()
+
+	info, err := fetchLatestFrom(srv.URL, "dev")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if info.SHA != "abcdef1" || info.Message != "new hop: something cool" {
+		t.Errorf("got %+v", info)
+	}
+}
+
+func TestExtractZipSafeBlocksZipSlip(t *testing.T) {
+	dir := t.TempDir()
+	badZip := filepath.Join(dir, "evil.zip")
+	f, err := os.Create(badZip)
+	if err != nil {
+		t.Fatal(err)
+	}
+	zw := zip.NewWriter(f)
+	w, err := zw.Create("../../escaped.txt")
+	if err != nil {
+		t.Fatal(err)
+	}
+	w.Write([]byte("nope"))
+	zw.Close()
+	f.Close()
+
+	if _, err := extractZipSafe(badZip, filepath.Join(dir, "out")); err == nil {
+		t.Error("expected zip-slip path traversal to be rejected")
+	}
+}
+
+func TestSwapAndCleanupOld(t *testing.T) {
+	dir := t.TempDir()
+	target := filepath.Join(dir, "corvus.exe")
+	stage := filepath.Join(dir, "corvus.exe.new")
+	os.WriteFile(target, []byte("old-binary"), 0o755)
+	os.WriteFile(stage, []byte("new-binary"), 0o755)
+
+	if err := swapBinary(stage, target); err != nil {
+		t.Fatal(err)
+	}
+	got, err := os.ReadFile(target)
+	if err != nil || string(got) != "new-binary" {
+		t.Fatalf("want new-binary, got %q (%v)", string(got), err)
+	}
+
+	cleanupOldIn(dir, "corvus.exe")
+	entries, _ := os.ReadDir(dir)
+	if len(entries) != 1 || entries[0].Name() != "corvus.exe" {
+		t.Errorf("expected leftover .old files cleaned up, got %v", entries)
+	}
+}

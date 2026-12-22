@@ -18,6 +18,7 @@ import (
 	"github.com/Madis-O/CORVUS/scan"
 	"github.com/Madis-O/CORVUS/sink"
 	"github.com/Madis-O/CORVUS/ui"
+	"github.com/Madis-O/CORVUS/update"
 )
 
 type options struct {
@@ -173,4 +174,32 @@ func writePatch(o options, dir string) {
 		}
 		fmt.Println("wrote", ui.Clean(p))
 	}
+}
+
+func runUpdate(checkOnly bool) bool {
+	if checkOnly {
+		ui.Busy("checking GitHub for updates ...")
+	} else {
+		ui.Busy("updating CORVUS from GitHub ...")
+	}
+	res, err := update.Run(version, checkOnly)
+	ui.ClearBusy()
+	if err != nil {
+		log.Fatal(err)
+	}
+	switch {
+	case res.UpToDate:
+		fmt.Println(ui.Fix("up to date") + " " + ui.Muted("("+res.RemoteSHA+")"))
+	case checkOnly:
+		cur := res.LocalSHA
+		if cur == "" {
+			cur = version
+		}
+		fmt.Printf("%s %s -> %s  %s\n", ui.Maybe("update available:"), ui.Muted(cur), ui.Accent(res.RemoteSHA), ui.Text(ui.Clean(res.Message)))
+		fmt.Println(ui.Muted("run `corvus update` to install it"))
+	case res.Updated:
+		fmt.Printf("%s updated to %s (%s)  %s\n", ui.Fix("[OK]"), ui.Accent(res.RemoteSHA), res.Method, ui.Muted(ui.Clean(res.Message)))
+		return true
+	}
+	return false
 }

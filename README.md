@@ -91,6 +91,10 @@ Needs Go 1.27+. Optional: `kubectl` for `--ask`/`--live`/`prove`, and `aws` CLI 
 git clone https://github.com/Madis-O/CORVUS.git
 cd CORVUS
 go build -o corvus .
+
+# updating later (works on Windows, macOS, Linux)
+./corvus update --check
+./corvus update
 ```
 
 ### Quick start
@@ -168,6 +172,7 @@ One folder per job:
 | `patch/` | Generates CEL `ValidatingAdmissionPolicy`, PSA namespace labels, IMDS `NetworkPolicy` YAML, and reviewable `kubectl` commands |
 | `report/` | JSON, Markdown, single-file offline HTML, SARIF 2.1.0 exporters and `--baseline` diffing |
 | `mcp/` | Zero-dependency read-only STDIO MCP server |
+| `update/` | Cross-platform self-updater (`corvus update` / `--check`) with Windows `.exe` rename-dance |
 | `sink/` & `ui/` | Terminal card formatting, crow-purple WCAG themes (`dark`/`light`/`mono`), `NO_COLOR`, and arrow-key TUI menu |
 | `lab/` & `corpus/` | 7 playable broken labs + 100 ground-truth benchmark clusters (53 bad, 47 benign traps) |
 | `benchmarks/` | Ground-truth Youden's J runner (`--compare-tools` for Trivy/Kubescape) and Go in-process speed benchmarks |

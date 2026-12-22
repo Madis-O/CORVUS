@@ -14,7 +14,8 @@ const help = `usage: corvus [command] [flags]
   rules <folder> <outdir>        make Falco, Tetragon and audit policy rules for what it finds
   patch <folder> <outdir>        make ValidatingAdmissionPolicy (CEL), PSA, NetworkPolicy and kubectl fixes
   verify-audit <folder> <jsonl>  check a real k8s audit.jsonl against the chains CORVUS found
-  mcp                       for your ai editor, talks over stdin, only reads yaml
+  update [--check]               pull and rebuild the latest commit from GitHub
+  mcp                            for your ai editor, talks over stdin, only reads yaml
 
 flags:
   --ask <context>        check the yaml with a real cluster, only asks, changes nothing
@@ -24,8 +25,9 @@ flags:
   --baseline <json>      an older json report, marks whats new since then
   --fail <any|new|proven|likely> exit 3 on any, new, PROVEN-only, or PROVEN+LIKELY chains
   --k8s <1.x>         which k8s its for, older ones have extra holes
-  --theme <name>      dark, light or mono, NO_COLOR works too
-  --version           print the version and stop
+  --theme <name>         dark, light or mono, NO_COLOR works too
+  --check                with update: only check if a newer commit exists
+  --version              print the version and stop
   -h, --help          this
 
 examples:
