@@ -29,8 +29,12 @@ func secret(c *k8s.Cluster) []graph.Edge {
 						"then check everything " + s.SA.User() + " did in the audit log",
 					}})
 			}
-			to := map[string]string{"": allSecrets, "kube-system": sysSecrets}[r.NS]
-			if to != "" && len(r.Names) == 0 {
+			// passwords and api keys count too. one namespace isnt a crown, but it is part of what falls
+			if len(r.Names) == 0 {
+				to := "secrets/" + r.NS
+				if r.NS == "" {
+					to = allSecrets
+				}
 				out = append(out, graph.Edge{From: sa.ID(), To: to, How: "secret", Src: r.Via,
 					Why: r.Verb + " secrets from " + r.Via + ", all of them", Fix: []string{fix},
 					Look: r.Verb + " secrets by " + sa.User(),
