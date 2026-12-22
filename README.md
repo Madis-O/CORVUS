@@ -16,15 +16,23 @@ Reads a folder of k8s yaml, builds a graph of who can get to what, and prints th
 - `admin`: everything on everything, whatever the role is called
 
 ```
-[MAYBE] chain #1: pod/web/public-api -> cluster-admin (4 hops)
-  hop 1  token   pod/web/public-api -> sa/web/public-api
-         why     token is mounted in the pod
-  hop 2  exec    sa/web/public-api -> pod/ci/runner
-         why     pods/exec from rolebinding/ci/api-debug
-  hop 3  token   pod/ci/runner -> sa/ci/runner
-         why     token is mounted in the pod
-  hop 4  admin   sa/ci/runner -> cluster-admin
-         why     * on * from clusterrolebinding/runner-admin
+[MAYBE] #1  pod/web/public-api -> cluster-admin  4 hops
+  hop 1 : token   pod/web/public-api -> sa/web/public-api
+          token is mounted in the pod
+  hop 2 : exec    sa/web/public-api -> pod/ci/runner
+          pods/exec from rolebinding/ci/api-debug
+  hop 3 : token   pod/ci/runner -> sa/ci/runner
+          token is mounted in the pod
+  hop 4 : admin   sa/ci/runner -> cluster-admin
+          * on * from clusterrolebinding/runner-admin
+
+[FIX] pick one  searched again after it, 0 of 1 chains left
+  • stop mounting the token in pod/ci/runner
+  • stop mounting the token in pod/web/public-api
+  • take * on * away from clusterrolebinding/runner-admin, give it only what it needs
+  • take pods/exec away from rolebinding/ci/api-debug
+
+1 exposed pod, 1 chain to cluster-admin
 ```
 
 It says `MAYBE` because nothing gets proven yet. Yaml can be old too, so with `--ask` it checks every arrow about rights against a real cluster and drops the ones that get a no. It only asks, it doesn't change anything. That still isn't proof, and it doesn't go looking for rights the yaml doesn't know about. And no chain doesn't mean you're safe, it knows 6 tricks so far. It only looks for account tokens in secrets (not other passwords), and only checks `privileged: true` for node access (no hostPath or Linux caps yet). No AWS yet either.
@@ -42,6 +50,7 @@ Needs Go 1.27+.
 
 ```
 go build -o corvus .
+./corvus                       # menu, arrow keys
 ./corvus run lab/ci-leak       # broken on purpose, finds the chain
 ./corvus run lab/ci-locked     # same thing minus one line, stays quiet
 ./corvus run lab/front-door    # a safe blog and a bad shop, the shop hides behind an Ingress
@@ -53,6 +62,8 @@ go build -o corvus .
 ./corvus run ./infra --ask my-cluster
 ```
 
+`--theme dark`, `light` or `mono` if the colors bother you, `NO_COLOR` works too.
+
 Helm or kustomize? Render it to plain yaml first. Don't deploy anything from `lab/` anywhere you care about.
 
 ## Layout
@@ -61,7 +72,8 @@ Helm or kustomize? Render it to plain yaml first. Don't deploy anything from `la
 - `hops/` the attacker tricks, one file each
 - `graph/` the graph, the path finding and what to cut
 - `live/` asks a real cluster if the yaml is right
-- `sink/` what you see on screen
+- `sink/` what gets printed
+- `ui/` colors, banner and the menu
 - `lab/` small broken clusters to test on
 
 <a href="https://nullsec.nl">

@@ -8,16 +8,31 @@ import (
 	"io"
 
 	"github.com/Madis-O/CORVUS/graph"
+	"github.com/Madis-O/CORVUS/ui"
 )
 
 func Card(w io.Writer, n int, path []graph.Edge) {
-	fmt.Fprintf(w, "[MAYBE] chain #%d: %s -> %s (%d hops)\n", n, path[0].From, path[len(path)-1].To, len(path))
+	last := len(path) - 1
+	fmt.Fprintf(w, "\n%s %s  %s %s %s  %s\n", ui.Maybe("[MAYBE]"), ui.Accent(fmt.Sprintf("#%d", n)),
+		ui.Text(ui.Clean(path[0].From)), ui.Muted("->"), ui.Crown(ui.Clean(path[last].To)), ui.Muted(plural(len(path), "hop")))
 	for i, e := range path {
-		fmt.Fprintf(w, "  hop %d  %-7s %s -> %s\n", i+1, e.How, e.From, e.To)
-		fmt.Fprintf(w, "         why     %s\n", e.Why)
-		if e.Asked {
-			fmt.Fprintln(w, "         asked   real cluster says yes")
+		to := ui.Text(ui.Clean(e.To))
+		if i == last {
+			to = ui.Crown(ui.Clean(e.To))
 		}
+		fmt.Fprintf(w, "  %s %s %s %s %s\n", ui.Muted(fmt.Sprintf("hop %d :", i+1)), ui.Accent(fmt.Sprintf("%-7s", e.How)),
+			ui.Text(ui.Clean(e.From)), ui.Muted("->"), to)
+		why := e.Why
+		if e.Asked {
+			why += " · real cluster says yes"
+		}
+		fmt.Fprintf(w, "          %s\n", ui.Muted(ui.Clean(why)))
 	}
-	fmt.Fprintln(w)
+}
+
+func plural(n int, what string) string {
+	if n == 1 {
+		return "1 " + what
+	}
+	return fmt.Sprintf("%d %ss", n, what)
 }
