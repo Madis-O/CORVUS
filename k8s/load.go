@@ -316,8 +316,13 @@ func (c *Cluster) add(n *yaml.Node) error {
 		if o.Ref.Kind == "Role" {
 			b.Role = b.NS + b.Role
 		}
-		for _, s := range b.Subjects {
-			if s.Kind == "ServiceAccount" && s.Namespace == "" {
+		for i := range b.Subjects {
+			s := &b.Subjects[i]
+			if s.Kind != "ServiceAccount" || s.Namespace != "" {
+				continue
+			}
+			// in a rolebinding empty means the namespace its in, cluster wide k8s refuses it
+			if s.Namespace = b.NS; s.Namespace == "" {
 				return fmt.Errorf("%s: serviceaccount %s has no namespace, k8s wont take that either", b, s.Name)
 			}
 		}
