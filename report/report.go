@@ -1,5 +1,5 @@
 //report.go  Same result, but for a file
-// One shape for json, markdown, html.
+// One shape for json, markdown, html, sarif and the mcp.
 
 package report
 
@@ -90,9 +90,9 @@ func From(r *scan.Result, version string) Report {
 
 // the end of the name says what you get
 func Write(path string, r Report) error {
-	write := map[string]func(io.Writer, Report) error{".json": JSON, ".md": markdown, ".html": html}[strings.ToLower(filepath.Ext(path))]
+	write := map[string]func(io.Writer, Report) error{".json": JSON, ".md": markdown, ".html": html, ".sarif": sarif}[strings.ToLower(filepath.Ext(path))]
 	if write == nil {
-		return fmt.Errorf("%s? i can make .json, .md and .html", path)
+		return fmt.Errorf("%s? i can make .json, .md, .html and .sarif", path)
 	}
 	f, err := os.Create(path)
 	if err != nil {
