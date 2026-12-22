@@ -1,0 +1,14 @@
+#netpol-blocks-ingress.yaml  LoadBalancer points at web, but default-deny ingress walls it off from outside
+#want: nothing
+
+{kind: Namespace, apiVersion: v1, metadata: {name: a, labels: {pod-security.kubernetes.io/enforce: baseline}}}
+---
+{kind: ServiceAccount, apiVersion: v1, metadata: {name: web, namespace: a}}
+---
+{kind: Pod, apiVersion: v1, metadata: {name: web, namespace: a, labels: {app: web}}, spec: {serviceAccountName: web, containers: [{name: c, image: nginx}]}}
+---
+{kind: Service, apiVersion: v1, metadata: {name: web, namespace: a}, spec: {type: LoadBalancer, selector: {app: web}, ports: [{port: 80}]}}
+---
+{kind: NetworkPolicy, apiVersion: networking.k8s.io/v1, metadata: {name: deny-ingress, namespace: a}, spec: {podSelector: {}, policyTypes: [Ingress]}}
+---
+{kind: ClusterRoleBinding, apiVersion: rbac.authorization.k8s.io/v1, metadata: {name: web-admin}, roleRef: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: cluster-admin}, subjects: [{kind: ServiceAccount, name: web, namespace: a}]}

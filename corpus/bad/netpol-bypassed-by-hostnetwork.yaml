@@ -1,0 +1,12 @@
+#netpol-bypassed-by-hostnetwork.yaml  deny-all NetworkPolicy is there, but hostNetwork skips CNI completely
+#want: token admin > cluster-admin
+
+{kind: Namespace, apiVersion: v1, metadata: {name: a}}
+---
+{kind: ServiceAccount, apiVersion: v1, metadata: {name: web, namespace: a}}
+---
+{kind: Pod, apiVersion: v1, metadata: {name: web, namespace: a, labels: {app: web}}, spec: {serviceAccountName: web, hostNetwork: true, containers: [{name: c, image: nginx, ports: [{containerPort: 80}]}]}}
+---
+{kind: NetworkPolicy, apiVersion: networking.k8s.io/v1, metadata: {name: deny-all, namespace: a}, spec: {podSelector: {}, policyTypes: [Ingress, Egress]}}
+---
+{kind: ClusterRoleBinding, apiVersion: rbac.authorization.k8s.io/v1, metadata: {name: web-admin}, roleRef: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: cluster-admin}, subjects: [{kind: ServiceAccount, name: web, namespace: a}]}

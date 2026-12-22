@@ -67,6 +67,7 @@ func Run(o Options) (*Result, error) {
 	}
 	r.Where = c.Where
 	r.Notes = append(r.Notes, c.Notes()...)
+	r.Notes = append(r.Notes, c.BlockedDoors()...)
 
 	var pods live.PodList
 	if o.Ask != "" {
@@ -137,7 +138,11 @@ func doors(c *k8s.Cluster, from string) ([]door, error) {
 		out = append(out, door{d.Pod.ID(), d.Via})
 	}
 	// nothing exposed is not the same as safe, so dont pretend it is
+	// unless every public door was explicitly walled off by a NetworkPolicy
 	if len(out) == 0 {
+		if len(c.BlockedDoors()) > 0 {
+			return nil, nil
+		}
 		return nil, fmt.Errorf("%d pods but %w, no idea where to start. pick one yourself with --from", len(c.Pods), ErrNoDoors)
 	}
 	return out, nil

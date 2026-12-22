@@ -1,0 +1,14 @@
+#netpol-internal-only.yaml  NetworkPolicy only lets sibling pods in, so NodePort cant be hit from outside
+#want: nothing
+
+{kind: Namespace, apiVersion: v1, metadata: {name: a, labels: {pod-security.kubernetes.io/enforce: baseline}}}
+---
+{kind: ServiceAccount, apiVersion: v1, metadata: {name: web, namespace: a}}
+---
+{kind: Pod, apiVersion: v1, metadata: {name: web, namespace: a, labels: {app: web}}, spec: {serviceAccountName: web, containers: [{name: c, image: nginx}]}}
+---
+{kind: Service, apiVersion: v1, metadata: {name: web, namespace: a}, spec: {type: NodePort, selector: {app: web}, ports: [{port: 80}]}}
+---
+{kind: NetworkPolicy, apiVersion: networking.k8s.io/v1, metadata: {name: siblings-only, namespace: a}, spec: {podSelector: {matchLabels: {app: web}}, ingress: [{from: [{podSelector: {matchLabels: {role: frontend}}}]}]}}
+---
+{kind: ClusterRoleBinding, apiVersion: rbac.authorization.k8s.io/v1, metadata: {name: web-admin}, roleRef: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: cluster-admin}, subjects: [{kind: ServiceAccount, name: web, namespace: a}]}

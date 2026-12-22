@@ -19,7 +19,7 @@ var must = []string{"pods", "serviceaccounts", "services", "namespaces",
 	"clusterroles.rbac.authorization.k8s.io", "clusterrolebindings.rbac.authorization.k8s.io"}
 
 // not every cluster has these
-var maybe = []string{"ingresses.networking.k8s.io",
+var maybe = []string{"ingresses.networking.k8s.io", "networkpolicies.networking.k8s.io",
 	"httproutes.gateway.networking.k8s.io", "grpcroutes.gateway.networking.k8s.io", "tlsroutes.gateway.networking.k8s.io", "tcproutes.gateway.networking.k8s.io",
 	"mutatingwebhookconfigurations.admissionregistration.k8s.io", "validatingwebhookconfigurations.admissionregistration.k8s.io",
 	"validatingadmissionpolicies.admissionregistration.k8s.io", "clusterpolicies.kyverno.io", "constrainttemplates.templates.gatekeeper.sh"}

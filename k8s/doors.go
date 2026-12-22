@@ -26,36 +26,51 @@ type Door struct {
 	Via string
 }
 
-// pods the outside can reach, and through what
+// pods the outside can reach, and through what (respects ingress NetworkPolicies)
 func (c *Cluster) Exposed() []Door {
 	var out []Door
 	for _, p := range c.Pods {
-		if via := c.door(p); via != "" {
-			out = append(out, Door{p, via})
+		if via, viaRoute := c.rawDoor(p); via != "" {
+			if c.IngressBlocked(p, viaRoute) == "" {
+				out = append(out, Door{p, via})
+			}
 		}
 	}
 	return out
 }
 
-func (c *Cluster) door(p Pod) string {
+// BlockedDoors lists pods that had a public Service/Route/hostPort walled off by a NetworkPolicy.
+func (c *Cluster) BlockedDoors() []string {
+	var out []string
+	for _, p := range c.Pods {
+		if via, viaRoute := c.rawDoor(p); via != "" {
+			if np := c.IngressBlocked(p, viaRoute); np != "" {
+				out = append(out, p.ID()+" ("+via+") is walled off from outside by "+np)
+			}
+		}
+	}
+	return out
+}
+
+func (c *Cluster) rawDoor(p Pod) (via string, viaRoute bool) {
 	for _, s := range c.Services {
 		if !s.picks(p) {
 			continue
 		}
 		if s.Type == "NodePort" || s.Type == "LoadBalancer" {
-			return s.Type + " service/" + s.NS + "/" + s.Name
+			return s.Type + " service/" + s.NS + "/" + s.Name, false
 		}
 		if s.External {
-			return "externalIPs on service/" + s.NS + "/" + s.Name
+			return "externalIPs on service/" + s.NS + "/" + s.Name, false
 		}
 		for _, r := range c.Routes {
 			if slices.Contains(r.Services, s.NS+"/"+s.Name) {
-				return r.ID
+				return r.ID, true
 			}
 		}
 	}
 	if p.HostPort {
-		return "a port on the node itself"
+		return "a port on the node itself", false
 	}
-	return ""
+	return "", false
 }

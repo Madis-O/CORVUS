@@ -276,6 +276,48 @@ func (c *Cluster) add(n *yaml.Node) error {
 		}
 		c.Routes = append(c.Routes, r)
 
+	case "NetworkPolicy":
+		var o struct {
+			Metadata meta
+			Spec     struct {
+				Selector struct {
+					MatchLabels map[string]string `yaml:"matchLabels"`
+				} `yaml:"podSelector"`
+				Types   []string `yaml:"policyTypes"`
+				Ingress []struct {
+					From []NetPeer `yaml:"from"`
+				} `yaml:"ingress"`
+				Egress *[]struct {
+					To []NetPeer `yaml:"to"`
+				} `yaml:"egress"`
+			}
+		}
+		if err := n.Decode(&o); err != nil {
+			return err
+		}
+		np := NetworkPolicy{
+			NS:       ns(o.Metadata),
+			Name:     o.Metadata.Name,
+			Selector: o.Spec.Selector.MatchLabels,
+		}
+		if len(o.Spec.Types) > 0 {
+			np.HasIngress = hasType(o.Spec.Types, "Ingress")
+			np.HasEgress = hasType(o.Spec.Types, "Egress")
+		} else {
+			np.HasIngress = true
+			np.HasEgress = o.Spec.Egress != nil
+		}
+		for _, r := range o.Spec.Ingress {
+			np.IngressRules = append(np.IngressRules, NetRule{Peers: r.From})
+		}
+		if o.Spec.Egress != nil {
+			for _, r := range *o.Spec.Egress {
+				np.EgressRules = append(np.EgressRules, NetRule{Peers: r.To})
+			}
+		}
+		c.NetPols = append(c.NetPols, np)
+		c.at(np.ID(), n)
+
 	case "Role", "ClusterRole":
 		var o struct {
 			Metadata meta
@@ -335,7 +377,7 @@ func (c *Cluster) add(n *yaml.Node) error {
 func (c *Cluster) addPod(n *yaml.Node, kind string, m meta, t template) {
 	s := t.Spec
 	p := Pod{Kind: kind, NS: ns(m), Name: m.Name, SA: SA{ns(m), s.account()},
-		Labels: t.Metadata.Labels, Automount: s.Automount, OwnToken: s.ownToken(), HostPort: s.hostPort()}
+		Labels: t.Metadata.Labels, Automount: s.Automount, OwnToken: s.ownToken(), HostPort: s.hostPort(), HostNetwork: s.HostNetwork}
 	if s.NodeName != "" {
 		p.Nodes = []string{s.NodeName}
 	}
@@ -401,7 +443,7 @@ func (c *Cluster) merge() {
 }
 
 func (p Pod) same(q Pod) bool {
-	return p.SA == q.SA && *p.Automount == *q.Automount && p.HostPort == q.HostPort && slices.Equal(p.Holes, q.Holes)
+	return p.SA == q.SA && *p.Automount == *q.Automount && p.HostPort == q.HostPort && p.HostNetwork == q.HostNetwork && slices.Equal(p.Holes, q.Holes)
 }
 
 func (c *Cluster) at(id string, n *yaml.Node) {

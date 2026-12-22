@@ -12,6 +12,7 @@ type Cluster struct {
 	Pods     []Pod
 	Services []Service
 	Routes   []Route
+	NetPols  []NetworkPolicy
 	Tokens   []TokenSecret
 	Roles    map[string][]Rule // "ns/name", cluster roles are "/name"
 	Bindings []Binding
