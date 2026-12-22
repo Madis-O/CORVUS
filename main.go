@@ -29,6 +29,7 @@ func main() {
 	fs.SetOutput(io.Discard)
 	var o options
 	fs.StringVar(&o.Ask, "ask", "", "")
+	k8sVersion := fs.String("k8s", "", "")
 	theme := fs.String("theme", saved.Theme, "")
 	showVersion := fs.Bool("version", false, "")
 	words, err := parse(fs, os.Args[1:])
@@ -56,6 +57,11 @@ func main() {
 			flags++
 		}
 	})
+	if *k8sVersion != "" {
+		if _, err := fmt.Sscanf(*k8sVersion, "1.%d", &o.Minor); err != nil {
+			usage("--k8s has to look like 1.34")
+		}
+	}
 
 	cmd := ""
 	if len(words) > 0 {

@@ -18,8 +18,9 @@ import (
 var ErrNoDoors = errors.New("none of em public")
 
 type Options struct {
-	Dir string // yaml folder
-	Ask string // check the yaml with this cluster
+	Dir   string // yaml folder
+	Ask   string // check the yaml with this cluster
+	Minor int    // k8s 1.x, 0 = find out or assume a new one
 }
 
 type Chain struct {
@@ -57,6 +58,9 @@ func Run(o Options) (*Result, error) {
 	c, err := k8s.Load(o.Dir)
 	if err != nil {
 		return nil, err
+	}
+	if o.Minor > 0 {
+		c.Minor = o.Minor
 	}
 	r.Where = c.Where
 	r.Notes = append(r.Notes, c.Notes()...)

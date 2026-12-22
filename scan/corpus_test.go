@@ -13,7 +13,10 @@ import (
 	"github.com/Madis-O/CORVUS/hops"
 )
 
-var want = regexp.MustCompile(`(?m)^#want: (.*?)\r?$`)
+var (
+	want   = regexp.MustCompile(`(?m)^#want: (.*?)\r?$`)
+	oldK8s = regexp.MustCompile(`(?m)^#k8s: 34`)
+)
 
 func TestCorpus(t *testing.T) {
 	files, _ := filepath.Glob("../corpus/*/*.yaml")
@@ -27,7 +30,11 @@ func TestCorpus(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			r, err := Run(Options{Dir: f})
+			o := Options{Dir: f}
+			if oldK8s.Match(raw) {
+				o.Minor = 34
+			}
+			r, err := Run(o)
 			if err != nil {
 				t.Fatal(err)
 			}

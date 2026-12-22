@@ -19,6 +19,7 @@ type Cluster struct {
 	Level    map[string]string // namespace -> pod security level it enforces
 	Mutators []string          // webhooks that rewrite what gets created
 	Where    map[string]string // id -> file:line
+	Minor    int               // k8s 1.x, 0 = assume a new one
 
 	file       string // the one its reading right now
 	automount  map[SA]*bool

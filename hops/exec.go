@@ -12,7 +12,11 @@ import (
 )
 
 func exec(c *k8s.Cluster) []graph.Edge {
-	return intoPods(c, "exec", "pods/exec", "create")
+	verbs := []string{"create"}
+	if c.Minor > 0 && c.Minor < 35 {
+		verbs = append(verbs, "get") // before 1.35 a websocket got you in with just get
+	}
+	return intoPods(c, "exec", "pods/exec", verbs...)
 }
 
 // one pod per arrow, for everything that ends up inside a running pod

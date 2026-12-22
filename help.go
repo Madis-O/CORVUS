@@ -9,6 +9,7 @@ const help = `usage: corvus [command] [flags]
 
 flags:
   --ask <context>     check the yaml with a real cluster, only asks, changes nothing
+  --k8s <1.x>         which k8s its for, older ones have extra holes
   --theme <name>      dark, light or mono, NO_COLOR works too
   --version           print the version and stop
   -h, --help          this
