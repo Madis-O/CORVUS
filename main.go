@@ -109,8 +109,9 @@ func run(dir, context string) {
 	}
 
 	g := hops.Build(c)
+	var down map[string]bool
 	if context != "" {
-		g = ask(g, context)
+		g, down = ask(c, g, context)
 	}
 
 	var starts []string
@@ -124,7 +125,7 @@ func run(dir, context string) {
 	// shortest first, thats the easiest one for an attacker
 	slices.SortStableFunc(chains, func(a, b []graph.Edge) int { return len(a) - len(b) })
 	for i, path := range chains {
-		sink.Card(os.Stdout, i+1, path)
+		sink.Card(os.Stdout, i+1, path, down)
 	}
 	if len(chains) > 0 {
 		fixes, left := g.Cut(starts, hops.Crown)
@@ -133,9 +134,13 @@ func run(dir, context string) {
 	sink.Summary(os.Stdout, len(entries), len(chains), hops.Crown)
 }
 
-func ask(g graph.Graph, context string) graph.Graph {
+func ask(c *k8s.Cluster, g graph.Graph, context string) (graph.Graph, map[string]bool) {
 	ui.Busy("asking %s ...", ui.Clean(context))
 	checked, no, err := live.Check(context, g)
+	var down map[string]bool
+	if err == nil {
+		down, err = live.Down(context, c)
+	}
 	ui.ClearBusy()
 	if err != nil {
 		log.Fatal(err)
@@ -143,5 +148,5 @@ func ask(g graph.Graph, context string) graph.Graph {
 	for _, a := range no {
 		log.Print(ui.Clean(fmt.Sprintf("yaml says %s, real cluster says no. dropped", a)))
 	}
-	return checked
+	return checked, down
 }

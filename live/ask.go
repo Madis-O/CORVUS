@@ -7,30 +7,19 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
-	"os/exec"
 	"strings"
 
 	"github.com/Madis-O/CORVUS/graph"
 	"github.com/Madis-O/CORVUS/k8s"
 )
 
-// you always have to name the cluster, so it never asks whatever kubectl happens to point at
 func Check(context string, g graph.Graph) (graph.Graph, []k8s.Ask, error) {
 	return check(g, func(in []byte) ([]byte, error) {
-		cmd := exec.Command("kubectl", "--context", context, "create", "-f", "-",
-			"-o", `jsonpath={.status.allowed}{"\n"}`)
-		cmd.Stdin = bytes.NewReader(in)
-		var stderr bytes.Buffer
-		cmd.Stderr = &stderr
-		out, err := cmd.Output()
-		if err != nil {
-			return nil, fmt.Errorf("kubectl: %w: %s", err, strings.TrimSpace(stderr.String()))
-		}
-		return out, nil
+		return kubectl(context, in, "create", "-f", "-", "-o", `jsonpath={.status.allowed}{"\n"}`)
 	})
 }
 
-func check(g graph.Graph, kubectl func([]byte) ([]byte, error)) (graph.Graph, []k8s.Ask, error) {
+func check(g graph.Graph, send func([]byte) ([]byte, error)) (graph.Graph, []k8s.Ask, error) {
 	var asks []k8s.Ask
 	seen := map[k8s.Ask]bool{}
 	for _, edges := range g {
@@ -52,7 +41,7 @@ func check(g graph.Graph, kubectl func([]byte) ([]byte, error)) (graph.Graph, []
 			return nil, nil, err
 		}
 	}
-	out, err := kubectl(in.Bytes())
+	out, err := send(in.Bytes())
 	if err != nil {
 		return nil, nil, err
 	}

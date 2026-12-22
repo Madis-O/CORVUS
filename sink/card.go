@@ -11,10 +11,14 @@ import (
 	"github.com/Madis-O/CORVUS/ui"
 )
 
-func Card(w io.Writer, n int, path []graph.Edge) {
+// down = pods that are not up right now, nil when nobody looked
+func Card(w io.Writer, n int, path []graph.Edge, down map[string]bool) {
 	last := len(path) - 1
 	fmt.Fprintf(w, "\n%s %s  %s %s %s  %s\n", ui.Maybe("[MAYBE]"), ui.Accent(fmt.Sprintf("#%d", n)),
 		ui.Text(ui.Clean(path[0].From)), ui.Muted("->"), ui.Crown(ui.Clean(path[last].To)), ui.Muted(plural(len(path), "hop")))
+	if down[path[0].From] {
+		note(w, path[0].From)
+	}
 	for i, e := range path {
 		to := ui.Text(ui.Clean(e.To))
 		if i == last {
@@ -27,7 +31,14 @@ func Card(w io.Writer, n int, path []graph.Edge) {
 			why += " · real cluster says yes"
 		}
 		fmt.Fprintf(w, "          %s\n", ui.Muted(ui.Clean(why)))
+		if down[e.To] {
+			note(w, e.To)
+		}
 	}
+}
+
+func note(w io.Writer, pod string) {
+	fmt.Fprintf(w, "          %s %s\n", ui.Maybe("watch out"), ui.Text(ui.Clean(pod)+" is down right now, but this can still bite you when its back"))
 }
 
 func plural(n int, what string) string {
