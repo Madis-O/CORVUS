@@ -71,3 +71,39 @@ func TestFalco(t *testing.T) {
 		t.Errorf("got %s", got)
 	}
 }
+
+func TestTetragon(t *testing.T) {
+	raw, err := Tetragon(chains(t, "../lab/priv-pod"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := string(raw)
+	for _, want := range []string{"cilium.io/v1alpha1", "TracingPolicyNamespaced", "corvus-node-escape-website", "corvus-token-read-runner", "sys_setns", "security_file_open"} {
+		if !strings.Contains(s, want) {
+			t.Errorf("tetragon yaml misses %q:\n%s", want, s)
+		}
+	}
+	imdsRaw, err := Tetragon(chains(t, "../corpus/bad/imds-hostnetwork.yaml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(imdsRaw), "169.254.169.254") {
+		t.Errorf("tetragon yaml misses IMDS kprobe:\n%s", string(imdsRaw))
+	}
+}
+
+func TestVerifyAudit(t *testing.T) {
+	ch := chains(t, "../lab/ci-leak")
+	// real k3s logs kubectl exec as verb "get" on pods/exec
+	const log = `
+{"stage":"RequestReceived","verb":"get","user":{"username":"system:serviceaccount:web:public-api"},"objectRef":{"resource":"pods","subresource":"exec","namespace":"ci","name":"runner"}}
+{"stage":"ResponseStarted","verb":"get","user":{"username":"system:serviceaccount:web:public-api"},"objectRef":{"resource":"pods","subresource":"exec","namespace":"ci","name":"runner"}}
+`
+	rep, err := VerifyAudit(ch, strings.NewReader(log))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rep.Observable != 2 || rep.Seen != 1 || rep.Missed != 1 || rep.Blind != 2 {
+		t.Errorf("want observable=2 seen=1 missed=1 blind=2, got %+v", rep)
+	}
+}

@@ -114,7 +114,11 @@ func writeRules(o options, dir string) {
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		log.Fatal(err)
 	}
-	for name, make := range map[string]func([]scan.Chain) ([]byte, error){"falco.yaml": rules.Falco, "audit-policy.yaml": rules.Audit} {
+	for name, make := range map[string]func([]scan.Chain) ([]byte, error){
+		"falco.yaml":        rules.Falco,
+		"tetragon.yaml":     rules.Tetragon,
+		"audit-policy.yaml": rules.Audit,
+	} {
 		raw, err := make(r.Chains)
 		if err != nil {
 			log.Fatal(err)
@@ -124,5 +128,26 @@ func writeRules(o options, dir string) {
 			log.Fatal(err)
 		}
 		fmt.Println("wrote", ui.Clean(path))
+	}
+}
+
+func verifyAudit(o options, logPath string) {
+	r, err := look(o.Options)
+	if err != nil {
+		log.Fatal(err)
+	}
+	say(r)
+	f, err := os.Open(logPath)
+	if err != nil {
+		log.Fatal(err)
+	}
+	defer f.Close()
+	rep, err := rules.VerifyAudit(r.Chains, f)
+	if err != nil {
+		log.Fatal(err)
+	}
+	rep.Format(os.Stdout)
+	if o.fail == "any" && rep.Missed > 0 {
+		os.Exit(3)
 	}
 }
