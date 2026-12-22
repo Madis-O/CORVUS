@@ -4,13 +4,14 @@
 package hops
 
 var Mitre = map[string]string{
-	"token":    "T1528",
-	"exec":     "T1609",
-	"runpod":   "T1610",
-	"workload": "T1610",
-	"privpod":  "T1611",
-	"secret":   "T1552.007",
-	"escape":   "T1611",
-	"node":     "T1528",
-	"admin":    "T1078",
+	"token":     "T1528",
+	"exec":      "T1609",
+	"ephemeral": "T1609",
+	"runpod":    "T1610",
+	"workload":  "T1610",
+	"privpod":   "T1611",
+	"secret":    "T1552.007",
+	"escape":    "T1611",
+	"node":      "T1528",
+	"admin":     "T1078",
 }
