@@ -160,6 +160,13 @@ func (c *Cluster) add(n *yaml.Node) error {
 		c.Level[o.Metadata.Name] = o.Metadata.Labels["pod-security.kubernetes.io/enforce"]
 		c.at("ns/"+o.Metadata.Name, n)
 
+	case "MutatingWebhookConfiguration":
+		var o struct{ Metadata meta }
+		if err := n.Decode(&o); err != nil {
+			return err
+		}
+		c.Mutators = append(c.Mutators, o.Metadata.Name)
+
 	case "Secret":
 		// only who its for, the secret itself never gets read into CORVUS
 		var o struct {
