@@ -10,6 +10,7 @@ const help = `usage: corvus [command] [flags]
 flags:
   --ask <context>     check the yaml with a real cluster, only asks, changes nothing
   --from <id>         pretend this is already owned, like pod/web/shop or sa/ci/runner
+  --out <files>       write a report, .json, comma for more than one
   --k8s <1.x>         which k8s its for, older ones have extra holes
   --theme <name>      dark, light or mono, NO_COLOR works too
   --version           print the version and stop

@@ -30,6 +30,7 @@ func main() {
 	var o options
 	fs.StringVar(&o.Ask, "ask", "", "")
 	fs.StringVar(&o.From, "from", "", "")
+	fs.StringVar(&o.out, "out", "", "")
 	k8sVersion := fs.String("k8s", "", "")
 	theme := fs.String("theme", saved.Theme, "")
 	showVersion := fs.Bool("version", false, "")

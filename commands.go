@@ -4,9 +4,12 @@
 package main
 
 import (
+	"fmt"
 	"log"
 	"os"
+	"strings"
 
+	"github.com/Madis-O/CORVUS/report"
 	"github.com/Madis-O/CORVUS/scan"
 	"github.com/Madis-O/CORVUS/sink"
 	"github.com/Madis-O/CORVUS/ui"
@@ -14,6 +17,7 @@ import (
 
 type options struct {
 	scan.Options
+	out string
 }
 
 func run(o options) {
@@ -23,6 +27,14 @@ func run(o options) {
 	}
 	say(r)
 	sink.Print(os.Stdout, r)
+	if o.out != "" {
+		for _, path := range strings.Split(o.out, ",") {
+			if err := report.Write(path, report.From(r, version)); err != nil {
+				log.Fatal(err)
+			}
+			fmt.Println(ui.Muted("wrote " + ui.Clean(path)))
+		}
+	}
 }
 
 func look(o scan.Options) (*scan.Result, error) {

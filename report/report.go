@@ -1,0 +1,113 @@
+//report.go  Same result, but for a file
+// One shape for json.
+
+package report
+
+import (
+	"encoding/json"
+	"fmt"
+	"io"
+	"os"
+	"path/filepath"
+	"strings"
+
+	"github.com/Madis-O/CORVUS/hops"
+	"github.com/Madis-O/CORVUS/scan"
+)
+
+type Report struct {
+	Tool    string   `json:"tool"`
+	Version string   `json:"version"`
+	Doors   int      `json:"doors"`
+	Chains  []Chain  `json:"chains"`
+	Blast   []Blast  `json:"blast"`
+	Fix     Fix      `json:"fix"`
+	Tokens  []Token  `json:"tokens,omitempty"`
+	Notes   []string `json:"notes,omitempty"`
+	Dropped []string `json:"dropped,omitempty"`
+}
+
+type Chain struct {
+	Verdict string `json:"verdict"`
+	From    string `json:"from"`
+	To      string `json:"to"`
+	Door    string `json:"door"`
+	Hops    []Hop  `json:"hops"`
+}
+
+type Hop struct {
+	From    string   `json:"from"`
+	To      string   `json:"to"`
+	Trick   string   `json:"trick"`
+	Attack  string   `json:"attack"`
+	Why     string   `json:"why"`
+	At      string   `json:"at,omitempty"`
+	Checked bool     `json:"checked,omitempty"` // a real cluster said yes
+	Blind   bool     `json:"blind"`
+	Look    string   `json:"look_for"`
+	Fix     []string `json:"fix,omitempty"`
+	Revoke  []string `json:"revoke,omitempty"`
+}
+
+type Blast struct {
+	From  string   `json:"from"`
+	Worst string   `json:"worst,omitempty"`
+	Reach []string `json:"reach"`
+}
+
+type Fix struct {
+	PickOne []string `json:"pick_one,omitempty"`
+	DoAll   []string `json:"do_all,omitempty"`
+	Left    int      `json:"chains_left"`
+}
+
+type Token struct {
+	Pod   string `json:"pod"`
+	Found bool   `json:"found"`
+	Still bool   `json:"still_has_token"`
+}
+
+func From(r *scan.Result, version string) Report {
+	out := Report{Tool: "corvus", Version: version, Doors: len(r.Blasts), Chains: []Chain{}, Blast: []Blast{},
+		Fix: Fix{r.Single, r.Plan, r.Left}, Notes: r.Notes, Dropped: r.Dropped}
+	for _, c := range r.Chains {
+		goal := c.Goal()
+		ch := Chain{Verdict: "maybe", From: goal.From, To: goal.To, Door: c.Door}
+		for _, e := range c.Path {
+			ch.Hops = append(ch.Hops, Hop{From: e.From, To: e.To, Trick: e.How, Attack: hops.Mitre[e.How], Why: e.Why, At: r.Where[e.Src],
+				Checked: e.Asked, Blind: e.Blind, Look: e.Look, Fix: e.Fix, Revoke: e.Revoke})
+		}
+		out.Chains = append(out.Chains, ch)
+	}
+	for _, b := range r.Blasts {
+		out.Blast = append(out.Blast, Blast{b.From, b.Worst, append([]string{}, b.Reach...)})
+	}
+	for _, t := range r.Tokens {
+		out.Tokens = append(out.Tokens, Token{t.Pod, t.Found, t.Still})
+	}
+	return out
+}
+
+// the end of the name says what you get
+func Write(path string, r Report) error {
+	write := map[string]func(io.Writer, Report) error{".json": JSON}[strings.ToLower(filepath.Ext(path))]
+	if write == nil {
+		return fmt.Errorf("%s? i can only make .json", path)
+	}
+	f, err := os.Create(path)
+	if err != nil {
+		return err
+	}
+	if err := write(f, r); err != nil {
+		f.Close()
+		return err
+	}
+	return f.Close()
+}
+
+func JSON(w io.Writer, r Report) error {
+	enc := json.NewEncoder(w)
+	enc.SetEscapeHTML(false)
+	enc.SetIndent("", "  ")
+	return enc.Encode(r)
+}

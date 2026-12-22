@@ -11,7 +11,7 @@ import (
 	"github.com/Madis-O/CORVUS/ui"
 )
 
-// after 10 you stop reading anyway
+// after 10 you stop reading anyway, the rest is in the report
 const most = 10
 
 func Print(w io.Writer, r *scan.Result) {
@@ -34,5 +34,5 @@ func Print(w io.Writer, r *scan.Result) {
 }
 
 func more(w io.Writer, n int) {
-	fmt.Fprintf(w, "  %s\n", ui.Muted(fmt.Sprintf("and %d more", n)))
+	fmt.Fprintf(w, "  %s\n", ui.Muted(fmt.Sprintf("and %d more, --out report.json has all of em", n)))
 }
