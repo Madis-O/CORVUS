@@ -72,7 +72,7 @@ func (s Subject) is(sa SA) bool {
 	case "ServiceAccount":
 		return s.Namespace == sa.NS && s.Name == sa.Name
 	case "User":
-		return s.Name == "system:serviceaccount:"+sa.NS+":"+sa.Name
+		return s.Name == sa.User()
 	case "Group":
 		return s.Name == "system:authenticated" || s.Name == "system:serviceaccounts" ||
 			s.Name == "system:serviceaccounts:"+sa.NS

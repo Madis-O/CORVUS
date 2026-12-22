@@ -19,12 +19,16 @@ Reads a folder of k8s yaml, builds a graph of who can get to what, and prints th
 [MAYBE] #1  pod/web/public-api -> cluster-admin  4 hops
   hop 1 : token   pod/web/public-api -> sa/web/public-api
           token is mounted in the pod
+          blind spot not in the audit log. reading a file inside the pod, needs something on the node like Falco
   hop 2 : exec    sa/web/public-api -> pod/ci/runner
           pods/exec from rolebinding/ci/api-debug
+          look for pods/exec in ci by system:serviceaccount:web:public-api
   hop 3 : token   pod/ci/runner -> sa/ci/runner
           token is mounted in the pod
+          blind spot not in the audit log. reading a file inside the pod, needs something on the node like Falco
   hop 4 : admin   sa/ci/runner -> cluster-admin
           * on * from clusterrolebinding/runner-admin
+          look for anything its app never does, by system:serviceaccount:ci:runner
 
 [FIX] pick one  searched again after it, 0 of 1 chains left
   • stop mounting the token in pod/ci/runner
@@ -34,6 +38,8 @@ Reads a folder of k8s yaml, builds a graph of who can get to what, and prints th
 
 1 exposed pod, 1 chain to cluster-admin
 ```
+
+`look for` is what shows up in the k8s audit log if someone really does it. `blind spot` means that log can't see it. The audit log is often off by default, so check that first.
 
 It says `MAYBE` because nothing gets proven yet. Yaml can be old too, so with `--ask` it checks every arrow about rights against a real cluster and drops the ones that get a no. If a pod in the chain is down it keeps the chain and tells you, cause down isn't gone. It only asks, it doesn't change anything. That still isn't proof, and it doesn't go looking for rights the yaml doesn't know about. And no chain doesn't mean you're safe, it knows 6 tricks so far. It only looks for account tokens in secrets (not other passwords), and only checks `privileged: true` for node access (no hostPath or Linux caps yet). No AWS yet either.
 

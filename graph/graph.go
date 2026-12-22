@@ -13,6 +13,8 @@ type Edge struct {
 	From, To string
 	How, Why string
 	Fix      string  // what kills this arrow, empty = nothing sane
+	Look     string  // what you see in the audit log when someone does this
+	Blind    bool    // audit log cant see it, Look says what can
 	Ask      k8s.Ask // what a real cluster can confirm, empty = not about rights
 	Asked    bool    // and it said yes
 }

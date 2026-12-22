@@ -14,7 +14,7 @@ func admin(c *k8s.Cluster) []graph.Edge {
 		for _, g := range c.Grants(sa, "*", "*", "*") {
 			if g.NS == "" && len(g.Names) == 0 {
 				out = append(out, graph.Edge{From: sa.ID(), To: Crown, How: "admin",
-					Why: "* on * from " + g.Via, Fix: "take * on * away from " + g.Via + ", give it only what it needs",
+					Why: "* on * from " + g.Via, Fix: "take * on * away from " + g.Via + ", give it only what it needs", Look: "anything its app never does, by " + sa.User(),
 					Ask: k8s.Ask{SA: sa, Verb: "*", Group: "*", Resource: "*"}})
 			}
 		}

@@ -21,8 +21,9 @@ func escape(c *k8s.Cluster) []graph.Edge {
 		}
 		out = append(out, graph.Edge{
 			From: p.ID(), To: nodeID, How: "escape",
-			Why: "container runs privileged, walls to the node are down",
-			Fix: "turn off privileged in " + p.ID(),
+			Why:  "container runs privileged, walls to the node are down",
+			Fix:  "turn off privileged in " + p.ID(),
+			Look: "happens on the node itself, needs something on the node like Falco", Blind: true,
 		})
 		if seenNode[nodeID] {
 			continue
@@ -36,7 +37,8 @@ func escape(c *k8s.Cluster) []graph.Edge {
 			if p.Node != "" && p.Node == q.Node {
 				why = "same node (" + p.Node + "), node can read its pods"
 			}
-			out = append(out, graph.Edge{From: nodeID, To: q.ID(), How: "node", Why: why})
+			out = append(out, graph.Edge{From: nodeID, To: q.ID(), How: "node", Why: why,
+				Look: "happens on the node itself, needs something on the node like Falco", Blind: true})
 		}
 	}
 	return out

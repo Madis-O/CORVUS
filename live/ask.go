@@ -81,7 +81,7 @@ func review(a k8s.Ask) any {
 		"apiVersion": "authorization.k8s.io/v1",
 		"kind":       "SubjectAccessReview",
 		"spec": map[string]any{
-			"user":   "system:serviceaccount:" + a.SA.NS + ":" + a.SA.Name,
+			"user":   a.SA.User(),
 			"groups": []string{"system:serviceaccounts", "system:serviceaccounts:" + a.SA.NS, "system:authenticated"},
 			"resourceAttributes": map[string]string{
 				"verb": a.Verb, "group": a.Group, "resource": a.Resource, "subresource": a.Sub,

@@ -23,6 +23,9 @@ type SA struct{ NS, Name string }
 
 func (s SA) ID() string { return "sa/" + s.NS + "/" + s.Name }
 
+// how k8s itself writes it, in rbac and in the audit log
+func (s SA) User() string { return "system:serviceaccount:" + s.NS + ":" + s.Name }
+
 type Pod struct {
 	NS, Name   string
 	SA         SA

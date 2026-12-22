@@ -31,6 +31,11 @@ func Card(w io.Writer, n int, path []graph.Edge, down map[string]bool) {
 			why += " · real cluster says yes"
 		}
 		fmt.Fprintf(w, "          %s\n", ui.Muted(ui.Clean(why)))
+		if e.Blind {
+			fmt.Fprintf(w, "          %s %s\n", ui.Maybe("blind spot"), ui.Text("not in the audit log. "+ui.Clean(e.Look)))
+		} else {
+			fmt.Fprintf(w, "          %s %s\n", ui.Accent("look for"), ui.Text(ui.Clean(e.Look)))
+		}
 		if down[e.To] {
 			note(w, e.To)
 		}

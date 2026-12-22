@@ -148,3 +148,28 @@ func TestEscape(t *testing.T) {
 		})
 	}
 }
+
+// a hop that cant tell you what to look for is only half done
+func TestEveryHopSaysWhatToLookFor(t *testing.T) {
+	seen := map[string]bool{}
+	for _, lab := range []string{"choke", "priv-pod"} {
+		c, err := k8s.Load(filepath.Join("..", "lab", lab))
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, edges := range Build(c) {
+			for _, e := range edges {
+				seen[e.How] = true
+				if e.Look == "" {
+					t.Errorf("%s: nothing to look for", e.How)
+				}
+				if !e.Blind && !strings.Contains(e.Look, "system:serviceaccount:") {
+					t.Errorf("%s: doesnt say who, %q", e.How, e.Look)
+				}
+			}
+		}
+	}
+	if len(seen) != len(all)+1 { // escape makes two kinds of arrows
+		t.Errorf("labs dont cover every hop, only %v", seen)
+	}
+}
