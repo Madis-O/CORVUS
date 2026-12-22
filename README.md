@@ -1,22 +1,50 @@
 # CORVUS
 
-My own attack path prover for Kubernetes, written in Go. You hand it your cluster yaml, it looks for ways an attacker could hop from a public pod all the way to cluster-admin. Still super early so bear with me !!
+[![CI](https://github.com/Madis-O/CORVUS/actions/workflows/ci.yml/badge.svg)](https://github.com/Madis-O/CORVUS/actions/workflows/ci.yml)
 
-Scanners love dumping 400 warnings on you and most of em go nowhere. I do SOC work, I've seen enough of that lol. So the plan is that CORVUS doesn't just say a chain exists, it runs the whole thing on a throwaway copy of your cluster and checks if anything would've caught it. Same deal as [HEPHAESTUS](https://github.com/Madis-O/HEPHAESTUS) (my CAD engine): don't trust the math until it's checked against the real thing.
+My own Kubernetes + cloud attack path prover written in Go. Started this for the same reason I built [TYTO](https://github.com/Madis-O/TYTO) (my Linux IDS based on that whole ass owl) and [CVEngine](https://github.com/Madis-O/CVEngine): I sit in a SOC doing triage ALL day and scanners LOVE dumping 400 static warnings on you when 95% of em go nowhere (mainly firewalls smh). CORVUS reads your cluster YAML (or a live cluster) plus any AWS IAM JSON or Terraform `.tf` sitting next to it, maps the shortest real route from an exposed door to the worst thing behind it, checks every hop read-only against the real API server so noise gets dropped, tells you the smallest fix that kills the chain, and shows you which hops your SOC would've missed completely. 'Sides this is a portfolio project as I wanna do Cloud Sec Engineer.
 
-## What it does right now
+Same deal as [HEPHAESTUS](https://github.com/Madis-O/HEPHAESTUS): don't trust static guesses until they're checked against the real thing. Single Go binary, zero Neo4j/MongoDB/JanusGraph stack to babysit.
 
-Reads your k8s yaml (or a real cluster) plus any AWS IAM json or Terraform `.tf` next to it, builds a graph of who can get to what, and shows one chain per public door: the shortest way to the worst thing behind it. Worst is cluster-admin or cloud-admin, then the node, then all your secrets, then a cloud role.
+Want rawdogged terminal output instead of just some bumass claims ?? Check **[PROOF.md](PROOF.md)** for unedited runs and **[benchmarks/README.md](benchmarks/README.md)** for the full benchmark suite and repro scripts.
 
-- pods: `token` `exec` `ephemeral` `podpatch` `runpod` `workload`
-- node: `escape` (privileged, capabilities, host folders) `privpod` `node` `nodeproxy`
-- keys: `secret` `plant` `tokenreq` `impersonate` `csr`
-- rights: `admin` `bind` `escalate` `webhook`
-- out of the cluster: `cloud` (aws, google, azure) `imds` `aws-admin` `aws-privesc` `aws-assume` `aws-secrets`
+## Benchmarks & Reality Checks
 
-It also tries hard to shut up. A privileged pod in a namespace that refuses em isn't a chain, a public service walled off by a default-deny `NetworkPolicy` isn't either (unless `hostNetwork: true` skips it), a capability when you're not root goes nowhere, explicit AWS `Deny` and `PermissionsBoundary` beat `AdministratorAccess`, and making bindings without the `bind` verb gets you nowhere.
+**Read this first:** the 100 clusters in `corpus/` (53 real chains, 47 hard false-positive traps) were written alongside the engine. Sooo treat that score as a regression gate, not really independent proof. External checks against a real k3s 1.37 cluster and BishopFox's BadPods are right below it. (same shit as CVEngine I know I know)
 
+| Suite | Result | Speed / Footprint | Notes |
+|---|---|---|---|
+| Built-in corpus (100 clusters: 53 bad, 47 benign traps) | **100.0% Youden's J** (53 TP / 0 FN / 0 FP / 47 TN) | **58.7 ms** total in-process (0.59 ms/cluster, 16.5 ms median CLI) | Zero external DB, 100/100 exact chain match |
+| Live k3s 1.37 parity (88 corpus clusters applied & read back) | **87 / 88 identical** | Live `--live` read | The 1 diff was a pod CORVUS predicted admission would reject, and k3s rejected it |
+| [BadPods](https://github.com/BishopFox/badPods) (external) | **8 / 8 right** | Static scan | Flags the 4 real node-escape pods, stays quiet on the other 4 |
+| Live k3s audit log check | Verified real verb behavior | Real k3s audit log | Modern `kubectl exec` (WebSockets) logs as `get`, not `create`, so `rules` and `verify-audit` watch both |
+
+Run the corpus benchmark yourself (or pass `--compare-tools` if you have `trivy` or `kubescape` on your `PATH` to score them head-to-head on the exact same 100 clusters):
+
+```bash
+go build -o corvus .
+python benchmarks/run_benchmark.py
+go test -bench . -benchmem ./benchmarks
 ```
+
+## What it does
+
+You hand it a folder of k8s YAML (or point it straight at a cluster) plus any Terraform `.tf` or AWS IAM JSON sitting next to it. CORVUS maps how someone gets from an exposed pod to cluster-admin, the node, all your secrets, or a cloud role, checks every hop read-only against the real thing, and tells you the smallest fix and what your SOC would miss.
+
+- 25 attack tricks with MITRE ATT&CK IDs across pods (`token`, `exec`, `ephemeral`, `podpatch`, `runpod`, `workload`), node escapes (`escape`, `privpod`, `node`, `nodeproxy`), keys/RBAC (`secret`, `plant`, `tokenreq`, `impersonate`, `csr`, `admin`, `bind`, `escalate`, `webhook`), and cloud (`cloud`, `imds`, `aws-admin`, `aws-privesc`, `aws-assume`, `aws-secrets`)
+- Knows when to shut up: respects Pod Security Admission, `NetworkPolicy` CIDRs/excepts (and catches `hostNetwork: true` skipping em), namespaced RoleBindings, `resourceNames`, aggregated ClusterRoles, non-root caps, K8s 1.35+ WebSocket exec rules, and AWS explicit `Deny` + `PermissionsBoundary`
+- Bridges k8s IRSA straight into local Terraform `.tf` and AWS IAM JSON (`PassRole` + Lambda/EC2/ECS/Glue, `AttachRolePolicy`, `AssumeRole`, Secrets Manager/SSM, `AdministratorAccess`)
+- `corvus prove` checks every hop read-only with zero mutations (`SubjectAccessReview`, `--dry-run=server --as=<sa>` through PSA/Kyverno/Gatekeeper/CEL, live pod/token/node co-location, OCI image layer scan for `/bin/sh` to catch distroless pods without exec, and AWS `get-role` + `simulate-principal-policy`)
+- Splits confidence honestly instead of calling everything proven: `[PROVEN]` for live k8s API proof, `[LIKELY]` for image scans and AWS IAM simulation, and blocked hops get dropped
+- `[BLAST]`, `[FIX]` (cuts each fix and re-searches so there's no bypass around it), `[REVOKE]` (catches resurrected Secret tokens), and `[CHECK]` (catches stale pods still holding a token after a YAML "fix")
+- `corvus rules` spits out tailored Falco, Cilium Tetragon and k8s audit policies, `verify-audit` grades a real `audit.jsonl` against em, and `patch` writes CEL `ValidatingAdmissionPolicy`, PSA, IMDS `NetworkPolicy` YAML and reviewable `kubectl` commands
+- Exports `.json`, `.md`, offline `.html`, and `.sarif`, with `--baseline` + `--fail` CI gates, live cluster `diff`, stripped `snapshot`, arrow-key TUI menu, crow-purple `dark`/`light`/`mono` themes, and a read-only MCP server like [CVEngine](https://github.com/Madis-O/CVEngine)
+
+No passwords-in-env-vars tracing YET and custom admission webhooks only get caught when you run `--ask` or `prove` against the real cluster.
+
+### What it looks like
+
+```text
 [MAYBE] #1  pod/web/public-api -> cluster-admin  4 hops
   door  : NodePort service/web/public-api
   hop 1 : token     pod/web/public-api -> sa/web/public-api
@@ -50,81 +78,114 @@ It also tries hard to shut up. A privileged pod in a namespace that refuses em i
 1 door, 1 chain, 1 all the way to cluster-admin
 ```
 
-- `look for` is what shows up in the k8s audit log if someone really does it, `blind spot` means that log can't see it
-- `[BLAST]` is how far someone gets from each door, also when it's not all the way
-- `[FIX]` gets taken off the map and searched again first. If one fix isn't enough it gives you the set that is
-- `[REVOKE]` is for keys that still work after the fix if someone copied them
-- `[WATCH]` is where to put an alert, and when that alert is only gonna spam you
+## Platforms
 
-It says `MAYBE` because nothing gets attacked or proven yet. And no chain doesn't mean you're safe, just nothing CORVUS knows.
+- **Windows:** built, tested, and benchmarked live (CI tested too).
+- **Linux & macOS:** pure Go stdlib + `yaml/v3`, `go vet` and full test suite run in CI on all 3 OSes.
 
-## Does it work?
+## Install & Run
 
-Want raw terminal runs instead of claims? Check **[PROOF.md](PROOF.md)** and **[benchmarks/README.md](benchmarks/README.md)**.
+Needs Go 1.27+. Optional: `kubectl` for `--ask`/`--live`/`prove`, and `aws` CLI (read-only operator creds) if you want AWS trust + IAM Policy Simulator checks inside `prove`.
 
-- 53 clusters with a real chain and 47 benign false-positive traps in `corpus/` (100 total). Scores **100.0% Youden's J** (53 TP / 0 FN / 0 FP / 47 TN, 0.59 ms per cluster in-process, zero external DB). I wrote those myself so treat it as a regression gate, not external proof
-- put 88 of em on a real k3s 1.37 and read the cluster back: 87 came out identical, the 1 difference was a pod CORVUS said k8s would refuse and k8s refused it
-- [BadPods](https://github.com/BishopFox/badPods): finds the 4 that go straight to the node, stays quiet on the other 4
-- the audit log lines come from a real audit log too. Fun one: `kubectl exec` shows up as `get`, not `create`, so an alert on create misses it
-
-## Where it's going
-
-1. **find** the chains (done, 25 tricks across k8s + AWS IAM/Terraform + NetworkPolicies)
-2. **prove** (`corvus prove <context>` / `corvus prove ./infra <context>`): verifies every hop read-only with zero mutations and splits confidence honestly:
-   - **`[PROVEN]`**: confirmed directly by the live Kubernetes API (`SubjectAccessReview`, server-side `--dry-run=server --as=<sa>` admission through PSA/Kyverno/Gatekeeper/CEL, live pod running/token/node co-location, and live secret metadata)
-   - **`[LIKELY]`**: confirmed by read-only inspection or simulation (OCI image layer scan checking for `/bin/sh`/`bash` to catch distroless pods without exec, or AWS `iam get-role` trust policy + `iam simulate-principal-policy` without calling AWS as that identity)
-   - Blocked false positives get dropped, and `--fail proven` / `--fail likely` gate CI on confirmed chains only
-3. **watch** (`rules` writes Falco, Cilium Tetragon and k8s audit policies; `verify-audit` grades a real `audit.jsonl` against every observable hop)
-4. **fix** (`[FIX]` re-searches every cut; `patch` emits native CEL `ValidatingAdmissionPolicy`, PSA, IMDS `NetworkPolicy` and reviewable `kubectl` commands)
-
-What it can't see yet: custom admission rules without `--ask` (dry run catches em on a live cluster), passwords in env vars, and live AWS/GCP/Azure cloud API drift (static Terraform/IAM JSON works today).
-
-## Run it
-
-Needs Go 1.27+, and kubectl if you want it to look at a real cluster.
-
-```
+```bash
+git clone https://github.com/Madis-O/CORVUS.git
+cd CORVUS
 go build -o corvus .
-./corvus                                # menu, arrow keys
-./corvus run lab/choke                         # three apps, three ways in, one fix
+```
+
+### Quick start
+
+```bash
+./corvus                                       # interactive arrow-key menu
+./corvus run lab/choke                         # 3 public apps, 3 tricks, 1 choke-point fix
 ./corvus run lab/irsa-admin                    # k8s + Terraform AWS IAM -> cloud-admin
-./corvus run ./infra                           # your own yaml (+ optional .tf / iam .json)
-./corvus run ./infra --ask my-cluster          # check it with a real cluster too
-./corvus prove my-cluster                      # read live cluster and prove every hop (PROVEN vs BLOCKED, zero mutations)
-./corvus prove ./infra my-cluster              # prove yaml chains against a real cluster, drops false positives
-./corvus run --live my-cluster                 # no yaml, just the cluster
-./corvus diff ./infra --live my-cluster        # what did someone do by hand
-./corvus run ./infra --from pod/web/shop       # pretend that one is already owned
-./corvus rules ./infra ./alerts                # Falco, Cilium Tetragon and audit policy for what it found
-./corvus patch ./infra ./hardening             # CEL ValidatingAdmissionPolicy, PSA, NetworkPolicy and kubectl fixes
-./corvus verify-audit ./infra ./audit.jsonl    # grade a real k8s audit log against the chains it found
+./corvus run ./infra                           # scan your own yaml (+ optional .tf / iam .json)
+./corvus run ./infra --from pod/web/shop       # assume-breach mode from any internal pod or SA
+
+# Live cluster checks (read-only, zero mutations; you always name the context yourself)
+./corvus prove my-cluster                      # read live cluster + prove every hop (PROVEN / LIKELY / BLOCKED)
+./corvus prove ./infra my-cluster              # verify yaml chains against a real cluster, drops false positives
+./corvus run ./infra --ask my-cluster          # lighter live RBAC + pod check on yaml
+./corvus diff ./infra --live my-cluster        # catch drift (what someone clicked together at 3 AM)
+./corvus snapshot my-cluster cluster.json      # stripped cluster map to scan offline later
+
+# SOC rules, audit grading & hardening patches
+./corvus rules ./infra ./alerts                # writes falco.yaml, tetragon.yaml, audit-policy.yaml
+./corvus verify-audit ./infra ./audit.jsonl    # grade a real k8s audit log against every observable hop
+./corvus patch ./infra ./hardening             # writes CEL ValidatingAdmissionPolicy, PSA, NetworkPolicy + commands.sh
 ```
 
-It only reads. The one thing it sends that looks scary is a dry run of a privileged pod, k8s checks it and throws it away. You always name the cluster yourself.
+### CI / Pipeline gating
 
-In a pipeline, so it only complains about what you just made:
-
-```
+```bash
 ./corvus run ./infra --out old.json
-./corvus run ./infra --baseline old.json --fail new --out report.sarif
+./corvus run ./infra --baseline old.json --fail new --out report.sarif,report.html,report.md
+./corvus prove ./infra my-cluster --fail likely --out report.sarif
 ```
 
-`--out` does `.json`, `.md`, `.html` and `.sarif`. `corvus mcp` is for your ai editor, that one only reads yaml. A snapshot (`corvus snapshot my-cluster file.json`) has no secrets in it, but it's still a map of your cluster so don't commit it.
+Exit codes: `0` clean, `1` runtime error, `2` bad flags/usage, `3` policy gate triggered (`--fail`).
 
-Helm or kustomize? Render it to plain yaml first. Don't deploy anything from `lab/` or `corpus/` anywhere you care about.
+## MCP Server (For AI Agents & Coding Assistants)
 
-## Layout
+Same pattern as [CVEngine](https://github.com/Madis-O/CVEngine) and [HEPHAESTUS](https://github.com/Madis-O/HEPHAESTUS): zero-dependency STDIO MCP server (`corvus mcp`). Strictly `readOnlyHint: true`, zero network listener, only reads local YAML/Terraform, never touches a live cluster.
 
-- `k8s/` reads the yaml, NetworkPolicies and RBAC
-- `cloud/` AWS IAM policy evaluator + Terraform `.tf` reader (explicit Deny + PermissionsBoundary)
-- `hops/` the 25 attacker tricks, one file each
-- `graph/` the graph, the path finding and minimal-cut fix solver
-- `live/` everything that talks to a real cluster (read-only + dry-run admission checks)
-- `scan/` puts it all together
-- `report/` `rules/` `patch/` `mcp/` reports, Falco/Tetragon/audit rules + audit verifier, CEL/PSA patches and MCP server
-- `sink/` what gets printed
-- `ui/` colors, banner and the menu
-- `lab/` small broken clusters to play with, `corpus/` 100 ground-truth clusters, `benchmarks/` Youden's J + speed suite
+```bash
+claude mcp add corvus -- /path/to/corvus mcp
+```
+
+Or drop it into `.cursor/mcp.json` / Claude Desktop:
+
+```json
+{
+  "mcpServers": {
+    "corvus": {
+      "command": "/path/to/corvus",
+      "args": ["mcp"]
+    }
+  }
+}
+```
+
+| Tool | Inputs | What it returns |
+|---|---|---|
+| `scan_manifests` | `path`, `from?` | Full attack paths, blast radius, verified fixes, revoke warnings and audit blind spots |
+| `new_chains` | `path`, `baseline` | Marks only new or shorter chains opened compared to an older CORVUS JSON report |
+| `suggest_patches` | `path`, `from?` | Minimal fix list plus generated CEL/PSA/NetworkPolicy YAML and reviewable `kubectl` commands |
+
+## Package Layout
+
+One folder per job:
+
+| Path | What it does |
+|---|---|
+| `k8s/` | YAML reader, RBAC evaluator, `NetworkPolicy` CIDR/selector engine, exposure doors, PSA levels |
+| `cloud/` | Pure-Go AWS IAM policy evaluator (explicit `Deny` + `PermissionsBoundary`) and Terraform `.tf` reader |
+| `hops/` | 25 attacker tricks (one small file per trick) + MITRE ATT&CK map + crown ranking |
+| `graph/` | In-memory attack graph, BFS pathfinder, blast radius reachability, minimal-cut fix solver |
+| `live/` | Read-only cluster client: `SubjectAccessReview`, `--dry-run=server` admission probes, live pod/token/node state, OCI v2 image shell scanner, AWS trust + IAM simulator |
+| `scan/` | Orchestrates loading, graph build, live verification (`PROVEN` / `LIKELY` / `PARTIAL` / `MAYBE`), and fix planning |
+| `rules/` | Generates Falco rules, Cilium Tetragon `TracingPolicy` YAML, K8s Audit Policies, and grades real `audit.jsonl` files |
+| `patch/` | Generates CEL `ValidatingAdmissionPolicy`, PSA namespace labels, IMDS `NetworkPolicy` YAML, and reviewable `kubectl` commands |
+| `report/` | JSON, Markdown, single-file offline HTML, SARIF 2.1.0 exporters and `--baseline` diffing |
+| `mcp/` | Zero-dependency read-only STDIO MCP server |
+| `sink/` & `ui/` | Terminal card formatting, crow-purple WCAG themes (`dark`/`light`/`mono`), `NO_COLOR`, and arrow-key TUI menu |
+| `lab/` & `corpus/` | 7 playable broken labs + 100 ground-truth benchmark clusters (53 bad, 47 benign traps) |
+| `benchmarks/` | Ground-truth Youden's J runner (`--compare-tools` for Trivy/Kubescape) and Go in-process speed benchmarks |
+
+## Running Tests
+
+```bash
+go test -count=1 ./...
+python benchmarks/run_benchmark.py
+```
+
+## Yet Another Heads Up
+
+- Helm or Kustomize? Render it to plain YAML first (`helm template` / `kubectl kustomize`), CORVUS stops loudly on template syntax instead of quietly missing half your cluster.
+- `no chains` doesn't mean you're bulletproof, just nothing CORVUS knows. Passwords in env vars and custom runtime app bugs aren't modeled yet.
+- `corvus prove` is 100% read-only (uses `--dry-run=server`, OCI registry pulls, and AWS `get-role` / `simulate-principal-policy`), so nothing gets modified on your cluster. Still, treat `LIKELY` honestly: AWS IAM simulator can miss org SCPs, and OCI image scans can't see binaries injected at runtime.
+- `corvus snapshot` strips env, args and secret values, but it's still a map of your cluster's layout, so don't commit it.
+- Don't deploy anything from `lab/` or `corpus/` anywhere you care about.
 
 <a href="https://nullsec.nl">
   <img src="https://nullsec.nl/88x31.gif?v=1" alt="NullSec" width="88" height="31">
