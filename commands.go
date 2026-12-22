@@ -49,13 +49,16 @@ func run(o options) {
 		}
 	}
 	// 1 is broken and 2 is a typo, so your pipeline can tell the difference
-	if o.fail == "any" && len(r.Chains) > 0 || o.fail == "new" && r.New() > 0 {
+	if o.fail == "any" && len(r.Chains) > 0 || o.fail == "new" && r.New() > 0 || o.fail == "proven" && r.ProvenCount() > 0 {
 		os.Exit(3)
 	}
 }
 
 func look(o scan.Options) (*scan.Result, error) {
-	if at := o.Ask + o.Live; at != "" {
+	if at := o.Prove; at != "" {
+		ui.Busy("proving against %s ...", ui.Clean(at))
+		defer ui.ClearBusy()
+	} else if at := o.Ask + o.Live; at != "" {
 		ui.Busy("asking %s ...", ui.Clean(at))
 		defer ui.ClearBusy()
 	}

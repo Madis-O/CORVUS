@@ -44,6 +44,8 @@ type Hop struct {
 	Why     string   `json:"why"`
 	At      string   `json:"at,omitempty"`
 	Checked bool     `json:"checked,omitempty"` // a real cluster said yes
+	Proven  bool     `json:"proven,omitempty"`  // verified end-to-end by live apiserver SAR + dry-run + live pod state
+	Proof   string   `json:"proof,omitempty"`
 	Blind   bool     `json:"blind"`
 	Look    string   `json:"look_for"`
 	Fix     []string `json:"fix,omitempty"`
@@ -73,10 +75,14 @@ func From(r *scan.Result, version string) Report {
 		Fix: Fix{r.Single, r.Plan, r.Left}, Notes: r.Notes, Dropped: r.Dropped}
 	for _, c := range r.Chains {
 		goal := c.Goal()
-		ch := Chain{Verdict: "maybe", From: goal.From, To: goal.To, Door: c.Door, New: c.New}
+		v := strings.ToLower(c.Verdict)
+		if v == "" {
+			v = "maybe"
+		}
+		ch := Chain{Verdict: v, From: goal.From, To: goal.To, Door: c.Door, New: c.New}
 		for _, e := range c.Path {
 			ch.Hops = append(ch.Hops, Hop{From: e.From, To: e.To, Trick: e.How, Attack: hops.Mitre[e.How], Why: e.Why, At: r.Where[e.Src],
-				Checked: e.Asked, Blind: e.Blind, Look: e.Look, Fix: e.Fix, Revoke: e.Revoke})
+				Checked: e.Asked, Proven: e.Proven, Proof: e.Proof, Blind: e.Blind, Look: e.Look, Fix: e.Fix, Revoke: e.Revoke})
 		}
 		out.Chains = append(out.Chains, ch)
 	}

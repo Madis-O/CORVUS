@@ -11,7 +11,17 @@ import (
 
 func markdown(w io.Writer, r Report) error {
 	var b strings.Builder
-	fmt.Fprintf(&b, "# CORVUS\n\n%d doors, %d chains. Everything here is a MAYBE, nothing got attacked.\n", r.Doors, len(r.Chains))
+	proven := 0
+	for _, c := range r.Chains {
+		if c.Verdict == "proven" {
+			proven++
+		}
+	}
+	if proven > 0 {
+		fmt.Fprintf(&b, "# CORVUS\n\n%d doors, %d chains (%d PROVEN against live apiserver, zero mutations).\n", r.Doors, len(r.Chains), proven)
+	} else {
+		fmt.Fprintf(&b, "# CORVUS\n\n%d doors, %d chains. Static scan (MAYBE) unless run with `corvus prove`.\n", r.Doors, len(r.Chains))
+	}
 	if len(r.Fix.PickOne) > 0 {
 		b.WriteString("\n## Fix, pick one\n\n")
 		list(&b, r.Fix.PickOne)

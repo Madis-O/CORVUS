@@ -70,7 +70,7 @@ Want raw terminal runs instead of claims? Check **[PROOF.md](PROOF.md)** and **[
 ## Where it's going
 
 1. **find** the chains (done, 25 tricks across k8s + AWS IAM/Terraform + NetworkPolicies)
-2. **check** against a real cluster (`--ask`, `--live`, `diff`, `dry-run=server` admission probes, stale token check)
+2. **prove** (`corvus prove <context>` / `corvus prove ./infra <context>`): verifies every hop against the real Kubernetes API server with zero mutations (`SubjectAccessReview`, server-side `--dry-run=server --as=<sa>` admission through PSA/Kyverno/Gatekeeper/CEL, live pod running/token/node co-location, and live secret metadata). Blocked false positives get dropped; confirmed chains upgrade from `[MAYBE]` to `[PROVEN]` (and `--fail proven` gates CI on real chains only)
 3. **watch** (`rules` writes Falco, Cilium Tetragon and k8s audit policies; `verify-audit` grades a real `audit.jsonl` against every observable hop)
 4. **fix** (`[FIX]` re-searches every cut; `patch` emits native CEL `ValidatingAdmissionPolicy`, PSA, IMDS `NetworkPolicy` and reviewable `kubectl` commands)
 
@@ -87,6 +87,8 @@ go build -o corvus .
 ./corvus run lab/irsa-admin                    # k8s + Terraform AWS IAM -> cloud-admin
 ./corvus run ./infra                           # your own yaml (+ optional .tf / iam .json)
 ./corvus run ./infra --ask my-cluster          # check it with a real cluster too
+./corvus prove my-cluster                      # read live cluster and prove every hop (PROVEN vs BLOCKED, zero mutations)
+./corvus prove ./infra my-cluster              # prove yaml chains against a real cluster, drops false positives
 ./corvus run --live my-cluster                 # no yaml, just the cluster
 ./corvus diff ./infra --live my-cluster        # what did someone do by hand
 ./corvus run ./infra --from pod/web/shop       # pretend that one is already owned
