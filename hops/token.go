@@ -13,7 +13,7 @@ func token(c *k8s.Cluster) []graph.Edge {
 	for _, p := range c.Pods {
 		if c.TokenMounted(p) {
 			out = append(out, graph.Edge{From: p.ID(), To: p.SA.ID(), How: "token",
-				Why: "token is mounted in the pod"})
+				Why: "token is mounted in the pod", Fix: "stop mounting the token in " + p.ID()})
 		}
 	}
 	return out

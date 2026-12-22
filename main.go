@@ -1,5 +1,5 @@
 //main.go  CORVUS central entry point
-// Reads a folder of k8s yaml, builds the attack graph and prints every way in.
+// Reads a folder of k8s yaml, builds the attack graph and prints every way in plus what to fix first.
 
 package main
 
@@ -35,12 +35,16 @@ func main() {
 	}
 
 	g := hops.Build(c)
-	found := 0
+	var starts []string
 	for _, p := range entries {
 		if path := g.Path(p.ID(), hops.Crown); path != nil {
-			found++
-			sink.Card(os.Stdout, found, path)
+			starts = append(starts, p.ID())
+			sink.Card(os.Stdout, len(starts), path)
 		}
 	}
-	fmt.Printf("%d exposed, %d with a way to %s\n", len(entries), found, hops.Crown)
+	if len(starts) > 0 {
+		fixes, left := g.Cut(starts, hops.Crown)
+		sink.Fix(os.Stdout, fixes, left, len(starts))
+	}
+	fmt.Printf("%d exposed, %d with a way to %s\n", len(entries), len(starts), hops.Crown)
 }

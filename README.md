@@ -6,7 +6,7 @@ Scanners love dumping 400 warnings on you and most of em go nowhere. I do SOC wo
 
 ## What it does right now
 
-Reads a folder of k8s yaml, builds a graph of who can get to what, and prints the shortest way in per exposed pod.
+Reads a folder of k8s yaml, builds a graph of who can get to what, and prints the shortest way in per exposed pod. Then it tells you the one fix that closes the most chains. It takes that fix off the map and searches again first, so it won't sell you a fix that has a way around it.
 
 - `token`: own a pod -> own its service account
 - `exec`: allowed to exec -> shell in someone else's pod
@@ -34,7 +34,7 @@ It says `MAYBE` because nothing gets proven yet, it only reads yaml. And no chai
 1. **find** the chains (this part, started)
 2. **prove** them on a throwaway k3s on Monolith (my homelab), so `MAYBE` turns into `PROVEN` or gets thrown out
 3. **watch** with eBPF and the k8s audit log while it hacks itself, and show which hops nobody would've seen
-4. **fix**: tell you the smallest change that kills the chain, then run it again to be sure
+4. **fix**: it already picks the fix on paper, later it attacks again for real to be sure
 
 ## Run it
 
@@ -47,6 +47,7 @@ go build -o corvus .
 ./corvus run lab/front-door    # a safe blog and a bad shop, the shop hides behind an Ingress
 ./corvus run lab/old-token     # someone left a token in a secret
 ./corvus run lab/priv-pod      # zero RBAC rights, but the pod runs privileged on the same node as runner
+./corvus run lab/choke         # three apps, three ways in, one fix
 ```
 
 Helm or kustomize? Render it to plain yaml first. Don't deploy anything from `lab/` anywhere you care about.
@@ -55,7 +56,7 @@ Helm or kustomize? Render it to plain yaml first. Don't deploy anything from `la
 
 - `k8s/` reads the yaml and works out who can do what
 - `hops/` the attacker tricks, one file each
-- `graph/` the graph and the path finding
+- `graph/` the graph, the path finding and what to cut
 - `sink/` what you see on screen
 - `lab/` small broken clusters to test on
 

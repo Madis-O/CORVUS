@@ -22,6 +22,7 @@ func escape(c *k8s.Cluster) []graph.Edge {
 		out = append(out, graph.Edge{
 			From: p.ID(), To: nodeID, How: "escape",
 			Why: "container runs privileged, walls to the node are down",
+			Fix: "turn off privileged in " + p.ID(),
 		})
 		if seenNode[nodeID] {
 			continue

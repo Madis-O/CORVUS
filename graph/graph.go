@@ -8,6 +8,7 @@ import "slices"
 type Edge struct {
 	From, To string
 	How, Why string
+	Fix      string // what kills this arrow, empty = nothing sane
 }
 
 type Graph map[string][]Edge

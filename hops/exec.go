@@ -18,7 +18,7 @@ func exec(c *k8s.Cluster) []graph.Edge {
 			for _, p := range c.Pods {
 				if (g.NS == "" || g.NS == p.NS) && named(g.Names, p.Name) {
 					out = append(out, graph.Edge{From: sa.ID(), To: p.ID(), How: "exec",
-						Why: "pods/exec from " + g.Via})
+						Why: "pods/exec from " + g.Via, Fix: "take pods/exec away from " + g.Via})
 				}
 			}
 		}

@@ -19,7 +19,7 @@ func runPod(c *k8s.Cluster) []graph.Edge {
 			for _, to := range c.SAs() {
 				if to != sa && (g.NS == "" || g.NS == to.NS) {
 					out = append(out, graph.Edge{From: sa.ID(), To: to.ID(), How: "runpod",
-						Why: "create pods from " + g.Via})
+						Why: "create pods from " + g.Via, Fix: "take create pods away from " + g.Via})
 				}
 			}
 		}

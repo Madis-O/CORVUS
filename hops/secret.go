@@ -19,7 +19,8 @@ func secret(c *k8s.Cluster) []graph.Edge {
 				for _, s := range c.Tokens {
 					if s.SA != sa && (g.NS == "" || g.NS == s.SA.NS) && (len(g.Names) == 0 || slices.Contains(g.Names, s.Name)) {
 						out = append(out, graph.Edge{From: sa.ID(), To: s.SA.ID(), How: "secret",
-							Why: verb + " secrets from " + g.Via + ", token is in " + s.Name})
+							Why: verb + " secrets from " + g.Via + ", token is in " + s.Name,
+							Fix: "take reading secrets away from " + g.Via})
 					}
 				}
 			}
