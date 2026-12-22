@@ -10,19 +10,20 @@ import (
 )
 
 type Edge struct {
-	From, To string
-	How, Why string
-	Fix      []string // any one of these kills the arrow, empty = nothing sane
-	Src      string   // the thing in your yaml that makes this possible
-	Look     string   // what you see in the audit log when someone does this
-	Blind    bool     // audit log cant see it, Look says what can
-	Noise    []string // when an alert on this is worth it, and when it just spams you
-	Revoke   []string // a key that keeps working after the fix. which one first, then what to do
-	Ask      k8s.Ask  // what a real cluster can confirm, empty = not about rights
-	Asked    bool     // and it said yes
-	Probe    string   // namespace that would have to accept a privileged pod, empty = no need
-	Proven   bool     // confirmed end-to-end by live apiserver SAR + dry-run=server admission + live state
-	Proof    string   // exact non-mutating verification evidence from apiserver
+	From, To   string
+	How, Why   string
+	Fix        []string // any one of these kills the arrow, empty = nothing sane
+	Src        string   // the thing in your yaml that makes this possible
+	Look       string   // what you see in the audit log when someone does this
+	Blind      bool     // audit log cant see it, Look says what can
+	Noise      []string // when an alert on this is worth it, and when it just spams you
+	Revoke     []string // a key that keeps working after the fix. which one first, then what to do
+	Ask        k8s.Ask  // what a real cluster can confirm, empty = not about rights
+	Asked      bool     // and it said yes
+	Probe      string   // namespace that would have to accept a privileged pod, empty = no need
+	Proven     bool     // confirmed directly by live K8s apiserver (SAR + dry-run + live pod state)
+	Confidence string   // "PROVEN" (live K8s API), "LIKELY" (image layer scan / AWS IAM simulator), or "" (unverified)
+	Proof      string   // exact read-only verification evidence
 }
 
 type Graph map[string][]Edge

@@ -1,6 +1,8 @@
-//prove.go  Zero-mutation chain verification against a real Kubernetes API server
-// Proves every hop using official read-only APIs + SubjectAccessReview + server-side --dry-run=server admission checks.
-// Never creates objects, never runs commands in pods, never reads secret values. Safe on staging and prod.
+//prove.go  Read-only chain verification against live K8s API, OCI image layers, and AWS IAM simulator
+// Never executes commands in pods, never creates cluster objects, never reads secret values, never calls AWS as the SA.
+// Confidence split:
+//   PROVEN -> confirmed directly by the live Kubernetes API (RBAC SAR, admission dry-run=server, live pod/node/secret state)
+//   LIKELY -> confirmed by static/simulation inspection (OCI image layer shell scan, AWS get-role trust + simulate-principal-policy)
 
 package live
 
@@ -14,10 +16,22 @@ import (
 	"github.com/Madis-O/CORVUS/k8s"
 )
 
-type dryRunFunc func(asUser string, manifest []byte) error
+type (
+	dryRunFunc   func(asUser string, manifest []byte) error
+	imageFunc    func(image string) ShellResult
+	awsTrustFunc func(roleARN, saUser string) TrustResult
+	awsSimFunc   func(roleARN string, actions []string, resource string) SimResult
+)
 
-// Prove verifies every edge in g against a real cluster without mutating anything.
-// Blocked edges are dropped with exact apiserver reasons; verified edges get e.Proven=true and e.Proof.
+type proveHooks struct {
+	dryRun   dryRunFunc
+	image    imageFunc
+	awsTrust awsTrustFunc
+	awsSim   awsSimFunc
+}
+
+// Prove verifies every edge in g using read-only checks.
+// Blocked edges are dropped with exact reasons; verified edges get Confidence="PROVEN" or "LIKELY" and Proof.
 func Prove(context string, c *k8s.Cluster, g graph.Graph, pods PodList) (graph.Graph, []string, error) {
 	// 1. Authoritative RBAC check via SubjectAccessReview
 	g, deniedSAR, err := Check(context, g)
@@ -43,19 +57,24 @@ func Prove(context string, c *k8s.Cluster, g graph.Graph, pods PodList) (graph.G
 		}
 	}
 
-	dryRun := func(asUser string, manifest []byte) error {
-		args := []string{"create", "--dry-run=server", "-f", "-"}
-		if asUser != "" {
-			args = append(args, "--as="+asUser)
-		}
-		_, err := kubectl(context, manifest, args...)
-		return err
+	hooks := proveHooks{
+		dryRun: func(asUser string, manifest []byte) error {
+			args := []string{"create", "--dry-run=server", "-f", "-"}
+			if asUser != "" {
+				args = append(args, "--as="+asUser)
+			}
+			_, err := kubectl(context, manifest, args...)
+			return err
+		},
+		image:    InspectImageShell,
+		awsTrust: CheckAWSTrust,
+		awsSim:   SimulateAWS,
 	}
 
-	return prove(c, g, pods, liveSecrets, haveSecrets, dryRun, notes)
+	return proveWith(c, g, pods, liveSecrets, haveSecrets, hooks, notes)
 }
 
-func prove(c *k8s.Cluster, g graph.Graph, pods PodList, liveSecrets map[string]bool, haveSecrets bool, dryRun dryRunFunc, notes []string) (graph.Graph, []string, error) {
+func proveWith(c *k8s.Cluster, g graph.Graph, pods PodList, liveSecrets map[string]bool, haveSecrets bool, hooks proveHooks, notes []string) (graph.Graph, []string, error) {
 	podMap := map[string]k8s.Pod{}
 	podInfo := map[string]LivePodInfo{}
 	for _, p := range c.Pods {
@@ -63,8 +82,7 @@ func prove(c *k8s.Cluster, g graph.Graph, pods PodList, liveSecrets map[string]b
 		podInfo[p.ID()] = pods.Info(p)
 	}
 
-	// track which live nodes have a verified escaping pod
-	nodeHosts := map[string][]string{} // nodeID -> live node names
+	nodeHosts := map[string][]string{}
 	for _, edges := range g {
 		for _, e := range edges {
 			if e.How == "escape" {
@@ -81,19 +99,59 @@ func prove(c *k8s.Cluster, g graph.Graph, pods PodList, liveSecrets map[string]b
 			return err
 		}
 		raw, _ := json.Marshal(obj)
-		err := dryRun(asUser, raw)
-		// if operator lacks impersonate permission, retry without --as so admission policies still get tested
+		err := hooks.dryRun(asUser, raw)
 		if err != nil && asUser != "" && strings.Contains(err.Error(), "cannot impersonate") {
-			err = dryRun("", raw)
+			err = hooks.dryRun("", raw)
 		}
 		dryCache[key] = err
 		return err
 	}
 
+	imgCache := map[string]ShellResult{}
+	checkImg := func(img string) ShellResult {
+		if res, seen := imgCache[img]; seen {
+			return res
+		}
+		var res ShellResult
+		if hooks.image != nil {
+			res = hooks.image(img)
+		}
+		imgCache[img] = res
+		return res
+	}
+
+	trustCache := map[string]TrustResult{}
+	checkTrust := func(roleARN, saUser string) TrustResult {
+		key := roleARN + "|" + saUser
+		if res, seen := trustCache[key]; seen {
+			return res
+		}
+		var res TrustResult
+		if hooks.awsTrust != nil {
+			res = hooks.awsTrust(roleARN, saUser)
+		}
+		trustCache[key] = res
+		return res
+	}
+
+	simCache := map[string]SimResult{}
+	checkSim := func(roleARN string, actions []string, resource string) SimResult {
+		key := roleARN + "|" + strings.Join(actions, ",") + "|" + resource
+		if res, seen := simCache[key]; seen {
+			return res
+		}
+		var res SimResult
+		if hooks.awsSim != nil {
+			res = hooks.awsSim(roleARN, actions, resource)
+		}
+		simCache[key] = res
+		return res
+	}
+
 	out := graph.Graph{}
 	for _, edges := range g {
 		for _, e := range edges {
-			keep, note := verifyEdge(&e, podInfo, nodeHosts, liveSecrets, haveSecrets, runDry)
+			keep, note := verifyEdge(&e, podMap, podInfo, nodeHosts, liveSecrets, haveSecrets, runDry, checkImg, checkTrust, checkSim)
 			if note != "" && !slices.Contains(notes, note) {
 				notes = append(notes, note)
 			}
@@ -105,13 +163,29 @@ func prove(c *k8s.Cluster, g graph.Graph, pods PodList, liveSecrets map[string]b
 	return out, notes, nil
 }
 
+func markProven(e *graph.Edge, proof string) {
+	e.Proven = true
+	e.Confidence = "PROVEN"
+	e.Proof = proof
+}
+
+func markLikely(e *graph.Edge, proof string) {
+	e.Proven = false
+	e.Confidence = "LIKELY"
+	e.Proof = proof
+}
+
 func verifyEdge(
 	e *graph.Edge,
+	podMap map[string]k8s.Pod,
 	podInfo map[string]LivePodInfo,
 	nodeHosts map[string][]string,
 	liveSecrets map[string]bool,
 	haveSecrets bool,
 	runDry func(key, asUser string, obj any) error,
+	checkImg imageFunc,
+	checkTrust awsTrustFunc,
+	checkSim awsSimFunc,
 ) (keep bool, note string) {
 	switch e.How {
 	case "token":
@@ -124,10 +198,9 @@ func verifyEdge(
 			return false, fmt.Sprintf("BLOCKED (live pod): %s has no mounted token volume. dropped", e.From)
 		}
 		if pi.Running {
-			e.Proven = true
-			e.Proof = "live pod running, token volume mounted"
+			markProven(e, "live pod running, token volume mounted")
 		} else {
-			e.Proof = "pod exists with token mounted, but container is not running"
+			e.Proof = "pod exists with token mounted, container not running"
 		}
 		return true, ""
 
@@ -141,12 +214,11 @@ func verifyEdge(
 			return false, fmt.Sprintf("BLOCKED (live pod): %s has no privileged/hostPath/cap escape spec. dropped", e.From)
 		}
 		if pi.Running {
-			e.Proven = true
 			where := "live node"
 			if len(pi.Nodes) > 0 {
 				where = "node/" + strings.Join(pi.Nodes, ",")
 			}
-			e.Proof = "live pod running on " + where + " with escape spec"
+			markProven(e, "live pod running on "+where+" with escape spec")
 		} else {
 			e.Proof = "pod exists with escape spec, container not running"
 		}
@@ -165,14 +237,12 @@ func verifyEdge(
 				return false, fmt.Sprintf("BLOCKED (live placement): %s runs on %v, not on %v. dropped", e.To, pi.Nodes, hosts)
 			}
 			if pi.Running {
-				e.Proven = true
-				e.Proof = "both pods co-located on live node/" + shared[0]
+				markProven(e, "both pods co-located on live node/"+shared[0])
 			}
 			return true, ""
 		}
 		if pi.Running {
-			e.Proven = true
-			e.Proof = "target pod running on matching node"
+			markProven(e, "target pod running on matching node")
 		}
 		return true, ""
 
@@ -186,8 +256,7 @@ func verifyEdge(
 			return false, fmt.Sprintf("BLOCKED (live pod): %s does not use hostNetwork. dropped", e.From)
 		}
 		if pi.Running {
-			e.Proven = true
-			e.Proof = "live pod running with hostNetwork=true (bypasses IMDSv2 hop-limit & NetworkPolicy)"
+			markProven(e, "live pod running with hostNetwork=true (bypasses IMDSv2 hop-limit & NetworkPolicy)")
 		}
 		return true, ""
 
@@ -196,8 +265,7 @@ func verifyEdge(
 			return false, fmt.Sprintf("BLOCKED (live secret): %s does not exist on cluster. dropped", e.Src)
 		}
 		if e.Asked {
-			e.Proven = true
-			e.Proof = "apiserver SAR: allowed, secret metadata confirmed on cluster"
+			markProven(e, "apiserver SAR: allowed, secret metadata confirmed on cluster")
 		}
 		return true, ""
 
@@ -218,8 +286,7 @@ func verifyEdge(
 			e.Proof = "dry-run inconclusive: " + firstLine(err.Error())
 			return true, ""
 		}
-		e.Proven = true
-		e.Proof = "apiserver dry-run=server (RBAC + admission): accepted"
+		markProven(e, "apiserver dry-run=server (RBAC + admission): accepted")
 		return true, ""
 
 	case "runpod", "workload":
@@ -240,36 +307,163 @@ func verifyEdge(
 			e.Proof = "dry-run inconclusive: " + firstLine(err.Error())
 			return true, ""
 		}
-		e.Proven = true
-		e.Proof = "apiserver dry-run=server (RBAC + admission): accepted"
+		markProven(e, "apiserver dry-run=server (RBAC + admission): accepted")
 		return true, ""
 
-	case "exec", "ephemeral", "podpatch":
+	case "exec":
+		if !e.Asked {
+			return true, ""
+		}
+		pi := podInfo[e.To]
+		images := pi.Images
+		if len(images) == 0 {
+			if p, ok := podMap[e.To]; ok {
+				images = p.Images
+			}
+		}
+		if len(images) == 0 {
+			e.Proof = "apiserver SAR: allowed, no container image found to inspect for shell"
+			return true, ""
+		}
+		checkedAny := false
+		allNoShell := true
+		var foundImg, foundShell, lastErr string
+		for _, img := range images {
+			res := checkImg(img)
+			if res.Checked {
+				checkedAny = true
+				if res.Found {
+					allNoShell = false
+					foundImg, foundShell = img, res.Path
+					break
+				}
+			} else if res.Err != "" {
+				allNoShell = false
+				lastErr = res.Err
+			}
+		}
+		if checkedAny && allNoShell {
+			return false, fmt.Sprintf("BLOCKED (image scan): %s image %s has no shell binary (distroless/scratch). dropped", e.To, strings.Join(images, ", "))
+		}
+		if foundShell != "" {
+			// Image layer scan is static inspection (runtime could differ), so cap at LIKELY.
+			markLikely(e, fmt.Sprintf("apiserver SAR: allowed; image %s contains %s (layer scan)", foundImg, foundShell))
+			return true, ""
+		}
+		e.Proof = "apiserver SAR: allowed; image layer scan unavailable (" + lastErr + ")"
+		return true, ""
+
+	case "ephemeral", "podpatch":
 		if e.Asked {
 			if pi, ok := podInfo[e.To]; ok && pi.Found && pi.Running {
-				e.Proven = true
-				e.Proof = "apiserver SAR: allowed, target pod is running"
+				markProven(e, "apiserver SAR: allowed, target pod is running")
 			} else if ok && pi.Found {
 				e.Proof = "apiserver SAR: allowed, target pod is not running right now"
 			} else {
-				e.Proven = true
-				e.Proof = "apiserver SAR: allowed"
+				markProven(e, "apiserver SAR: allowed")
 			}
 		}
 		return true, ""
 
 	case "admin", "tokenreq", "impersonate", "bind", "escalate", "csr", "webhook", "nodeproxy", "plant":
 		if e.Asked {
-			e.Proven = true
-			e.Proof = "apiserver SAR: allowed"
+			markProven(e, "apiserver SAR: allowed")
 		}
 		return true, ""
 
+	case "cloud":
+		arn, ok := strings.CutPrefix(e.To, "cloud/aws ")
+		if !ok {
+			e.Proof = "non-AWS cloud role (outside k8s api)"
+			return true, ""
+		}
+		saUser := saUserFromSrc(e.Src)
+		if saUser == "" {
+			e.Proof = "could not determine serviceaccount for AWS trust check"
+			return true, ""
+		}
+		res := checkTrust(arn, saUser)
+		if res.Checked {
+			if !res.Allowed {
+				return false, fmt.Sprintf("BLOCKED (AWS trust policy): %s cannot assume %s (%s). dropped", saUser, arn, res.Reason)
+			}
+			// Trust policy check via AWS metadata is simulation-level (SCPs/OIDC thumbprints not tested), so cap at LIKELY.
+			markLikely(e, "AWS get-role: "+res.Reason)
+			return true, ""
+		}
+		e.Proof = "AWS trust check skipped (" + res.Err + ")"
+		return true, ""
+
+	case "aws-admin", "aws-privesc", "aws-assume", "aws-secrets":
+		arn, ok := strings.CutPrefix(e.From, "cloud/aws ")
+		if !ok {
+			return true, ""
+		}
+		actions, resource := awsActionsForEdge(e)
+		if len(actions) == 0 {
+			return true, ""
+		}
+		res := checkSim(arn, actions, resource)
+		if res.Checked {
+			if !res.Allowed {
+				return false, fmt.Sprintf("BLOCKED (AWS IAM simulator): %s -> %s refused (%s). dropped", arn, e.To, res.Reason)
+			}
+			// IAM Policy Simulator can miss org-level SCPs or runtime conditions, so cap at LIKELY.
+			markLikely(e, res.Reason)
+			return true, ""
+		}
+		e.Proof = "AWS IAM simulator skipped (" + res.Err + ")"
+		return true, ""
+
 	default:
-		// cloud / aws-* hops live outside the K8s API server
-		e.Proof = "outside k8s api (static cloud policy)"
+		e.Proof = "outside k8s api (unverified)"
 		return true, ""
 	}
+}
+
+func saUserFromSrc(src string) string {
+	parts := strings.Split(src, "/")
+	if len(parts) == 3 && parts[0] == "sa" {
+		return "system:serviceaccount:" + parts[1] + ":" + parts[2]
+	}
+	return ""
+}
+
+func awsActionsForEdge(e *graph.Edge) ([]string, string) {
+	switch e.How {
+	case "aws-admin":
+		return []string{"iam:CreateUser", "sts:AssumeRole", "s3:GetObject"}, "*"
+	case "aws-assume":
+		target := strings.TrimPrefix(e.To, "cloud/aws ")
+		return []string{"sts:AssumeRole"}, target
+	case "aws-secrets":
+		if strings.Contains(e.Why, "ssm:GetParameter") {
+			return []string{"ssm:GetParameter"}, "*"
+		}
+		return []string{"secretsmanager:GetSecretValue"}, "*"
+	case "aws-privesc":
+		for _, cand := range []struct {
+			needle  string
+			actions []string
+		}{
+			{"lambda:CreateFunction", []string{"iam:PassRole", "lambda:CreateFunction", "lambda:InvokeFunction"}},
+			{"Lambda create/invoke", []string{"iam:PassRole", "lambda:CreateFunction", "lambda:InvokeFunction"}},
+			{"ec2:RunInstances", []string{"iam:PassRole", "ec2:RunInstances"}},
+			{"ECS RunTask", []string{"iam:PassRole", "ecs:RegisterTaskDefinition", "ecs:RunTask"}},
+			{"glue:CreateDevEndpoint", []string{"iam:PassRole", "glue:CreateDevEndpoint"}},
+			{"iam:AttachRolePolicy", []string{"iam:AttachRolePolicy"}},
+			{"iam:PutRolePolicy", []string{"iam:PutRolePolicy"}},
+			{"iam:CreatePolicyVersion", []string{"iam:CreatePolicyVersion"}},
+			{"iam:SetDefaultPolicyVersion", []string{"iam:SetDefaultPolicyVersion"}},
+			{"iam:UpdateAssumeRolePolicy", []string{"iam:UpdateAssumeRolePolicy"}},
+		} {
+			if strings.Contains(e.Why, cand.needle) {
+				return cand.actions, "*"
+			}
+		}
+		return []string{"iam:AttachRolePolicy"}, "*"
+	}
+	return nil, "*"
 }
 
 func isRejected(msg string) bool {

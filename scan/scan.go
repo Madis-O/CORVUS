@@ -27,7 +27,7 @@ type Options struct {
 }
 
 type Chain struct {
-	Verdict string // "PROVEN", "PARTIAL", or "MAYBE"
+	Verdict string // "PROVEN", "LIKELY", "PARTIAL", or "MAYBE"
 	Door    string
 	Path    []graph.Edge
 	New     bool // wasnt in the baseline
@@ -209,24 +209,49 @@ func (r *Result) ProvenCount() int {
 	return n
 }
 
+func (r *Result) LikelyCount() int {
+	n := 0
+	for _, c := range r.Chains {
+		if c.Verdict == "PROVEN" || c.Verdict == "LIKELY" {
+			n++
+		}
+	}
+	return n
+}
+
+// Weakest-link chain verdict:
+//
+//	PROVEN  -> every single hop confirmed directly by the live K8s API
+//	LIKELY  -> every hop confirmed, at least one via image layer scan or AWS IAM simulator
+//	PARTIAL -> some hops confirmed, at least one could not be verified
+//	MAYBE   -> offline static scan
 func chainVerdict(path []graph.Edge, proving bool) string {
 	if !proving || len(path) == 0 {
 		return "MAYBE"
 	}
-	all := true
-	any := false
+	allProven := true
+	allConfirmed := true
+	anyConfirmed := false
 	for _, e := range path {
-		if e.Proven {
-			any = true
-		} else {
-			all = false
+		switch e.Confidence {
+		case "PROVEN":
+			anyConfirmed = true
+		case "LIKELY":
+			anyConfirmed = true
+			allProven = false
+		default:
+			allProven = false
+			allConfirmed = false
 		}
 	}
-	if all {
+	switch {
+	case allProven:
 		return "PROVEN"
-	}
-	if any {
+	case allConfirmed:
+		return "LIKELY"
+	case anyConfirmed:
 		return "PARTIAL"
+	default:
+		return "MAYBE"
 	}
-	return "MAYBE"
 }

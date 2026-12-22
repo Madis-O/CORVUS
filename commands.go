@@ -49,7 +49,7 @@ func run(o options) {
 		}
 	}
 	// 1 is broken and 2 is a typo, so your pipeline can tell the difference
-	if o.fail == "any" && len(r.Chains) > 0 || o.fail == "new" && r.New() > 0 || o.fail == "proven" && r.ProvenCount() > 0 {
+	if o.fail == "any" && len(r.Chains) > 0 || o.fail == "new" && r.New() > 0 || o.fail == "proven" && r.ProvenCount() > 0 || o.fail == "likely" && r.LikelyCount() > 0 {
 		os.Exit(3)
 	}
 }

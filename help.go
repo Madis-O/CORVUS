@@ -22,7 +22,7 @@ flags:
   --from <id>            pretend this is already owned, like pod/web/shop or sa/ci/runner
   --out <files>          write a report, .json .md .html .sarif, comma for more than one
   --baseline <json>      an older json report, marks whats new since then
-  --fail <any|new|proven> exit 3 on any chain, only new chains, or only PROVEN chains
+  --fail <any|new|proven|likely> exit 3 on any, new, PROVEN-only, or PROVEN+LIKELY chains
   --k8s <1.x>         which k8s its for, older ones have extra holes
   --theme <name>      dark, light or mono, NO_COLOR works too
   --version           print the version and stop

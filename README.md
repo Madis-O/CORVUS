@@ -70,7 +70,10 @@ Want raw terminal runs instead of claims? Check **[PROOF.md](PROOF.md)** and **[
 ## Where it's going
 
 1. **find** the chains (done, 25 tricks across k8s + AWS IAM/Terraform + NetworkPolicies)
-2. **prove** (`corvus prove <context>` / `corvus prove ./infra <context>`): verifies every hop against the real Kubernetes API server with zero mutations (`SubjectAccessReview`, server-side `--dry-run=server --as=<sa>` admission through PSA/Kyverno/Gatekeeper/CEL, live pod running/token/node co-location, and live secret metadata). Blocked false positives get dropped; confirmed chains upgrade from `[MAYBE]` to `[PROVEN]` (and `--fail proven` gates CI on real chains only)
+2. **prove** (`corvus prove <context>` / `corvus prove ./infra <context>`): verifies every hop read-only with zero mutations and splits confidence honestly:
+   - **`[PROVEN]`**: confirmed directly by the live Kubernetes API (`SubjectAccessReview`, server-side `--dry-run=server --as=<sa>` admission through PSA/Kyverno/Gatekeeper/CEL, live pod running/token/node co-location, and live secret metadata)
+   - **`[LIKELY]`**: confirmed by read-only inspection or simulation (OCI image layer scan checking for `/bin/sh`/`bash` to catch distroless pods without exec, or AWS `iam get-role` trust policy + `iam simulate-principal-policy` without calling AWS as that identity)
+   - Blocked false positives get dropped, and `--fail proven` / `--fail likely` gate CI on confirmed chains only
 3. **watch** (`rules` writes Falco, Cilium Tetragon and k8s audit policies; `verify-audit` grades a real `audit.jsonl` against every observable hop)
 4. **fix** (`[FIX]` re-searches every cut; `patch` emits native CEL `ValidatingAdmissionPolicy`, PSA, IMDS `NetworkPolicy` and reviewable `kubectl` commands)
 

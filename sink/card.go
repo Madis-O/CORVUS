@@ -20,6 +20,8 @@ func Card(w io.Writer, n int, c scan.Chain, down map[string]bool, where map[stri
 	switch c.Verdict {
 	case "PROVEN":
 		badge = ui.Crown("[PROVEN]")
+	case "LIKELY":
+		badge = ui.Accent("[LIKELY]")
 	case "PARTIAL":
 		badge = ui.Maybe("[PARTIAL]")
 	}
@@ -48,9 +50,12 @@ func Card(w io.Writer, n int, c scan.Chain, down map[string]bool, where map[stri
 		}
 		fmt.Fprintf(w, "          %s%s\n", ui.Muted(ui.Clean(why)), at)
 		if e.Proof != "" {
-			if e.Proven {
+			switch e.Confidence {
+			case "PROVEN":
 				fmt.Fprintf(w, "          %s %s\n", ui.Fix("proved"), ui.Text(ui.Clean(e.Proof)))
-			} else {
+			case "LIKELY":
+				fmt.Fprintf(w, "          %s %s\n", ui.Accent("likely"), ui.Text(ui.Clean(e.Proof)))
+			default:
 				fmt.Fprintf(w, "          %s %s\n", ui.Maybe("check"), ui.Text(ui.Clean(e.Proof)))
 			}
 		}

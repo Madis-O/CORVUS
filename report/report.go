@@ -37,19 +37,20 @@ type Chain struct {
 }
 
 type Hop struct {
-	From    string   `json:"from"`
-	To      string   `json:"to"`
-	Trick   string   `json:"trick"`
-	Attack  string   `json:"attack"`
-	Why     string   `json:"why"`
-	At      string   `json:"at,omitempty"`
-	Checked bool     `json:"checked,omitempty"` // a real cluster said yes
-	Proven  bool     `json:"proven,omitempty"`  // verified end-to-end by live apiserver SAR + dry-run + live pod state
-	Proof   string   `json:"proof,omitempty"`
-	Blind   bool     `json:"blind"`
-	Look    string   `json:"look_for"`
-	Fix     []string `json:"fix,omitempty"`
-	Revoke  []string `json:"revoke,omitempty"`
+	From       string   `json:"from"`
+	To         string   `json:"to"`
+	Trick      string   `json:"trick"`
+	Attack     string   `json:"attack"`
+	Why        string   `json:"why"`
+	At         string   `json:"at,omitempty"`
+	Checked    bool     `json:"checked,omitempty"`    // a real cluster said yes
+	Proven     bool     `json:"proven,omitempty"`     // confirmed directly by live K8s API
+	Confidence string   `json:"confidence,omitempty"` // "proven" (live K8s API) or "likely" (image scan / AWS simulator)
+	Proof      string   `json:"proof,omitempty"`
+	Blind      bool     `json:"blind"`
+	Look       string   `json:"look_for"`
+	Fix        []string `json:"fix,omitempty"`
+	Revoke     []string `json:"revoke,omitempty"`
 }
 
 type Blast struct {
@@ -82,7 +83,7 @@ func From(r *scan.Result, version string) Report {
 		ch := Chain{Verdict: v, From: goal.From, To: goal.To, Door: c.Door, New: c.New}
 		for _, e := range c.Path {
 			ch.Hops = append(ch.Hops, Hop{From: e.From, To: e.To, Trick: e.How, Attack: hops.Mitre[e.How], Why: e.Why, At: r.Where[e.Src],
-				Checked: e.Asked, Proven: e.Proven, Proof: e.Proof, Blind: e.Blind, Look: e.Look, Fix: e.Fix, Revoke: e.Revoke})
+				Checked: e.Asked, Proven: e.Proven, Confidence: strings.ToLower(e.Confidence), Proof: e.Proof, Blind: e.Blind, Look: e.Look, Fix: e.Fix, Revoke: e.Revoke})
 		}
 		out.Chains = append(out.Chains, ch)
 	}

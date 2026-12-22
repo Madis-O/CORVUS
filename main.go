@@ -69,14 +69,14 @@ func main() {
 			usage("--k8s has to look like 1.34")
 		}
 	}
-	if o.fail != "" && o.fail != "any" && o.fail != "new" && o.fail != "proven" {
-		usage("--fail is any, new or proven")
+	if o.fail != "" && o.fail != "any" && o.fail != "new" && o.fail != "proven" && o.fail != "likely" {
+		usage("--fail is any, new, proven or likely")
 	}
 	if o.fail == "new" && o.baseline == "" {
 		usage("--fail new needs a --baseline to compare with")
 	}
-	if o.fail == "proven" && o.Prove == "" && (len(words) == 0 || words[0] != "prove") {
-		usage("--fail proven needs --prove <context> or corvus prove")
+	if (o.fail == "proven" || o.fail == "likely") && o.Prove == "" && (len(words) == 0 || words[0] != "prove") {
+		usage("--fail " + o.fail + " needs --prove <context> or corvus prove")
 	}
 	if o.Ask != "" && o.Live != "" {
 		usage("--ask checks your yaml, --live skips it. pick one")
