@@ -12,7 +12,7 @@ import (
 )
 
 var all = []func(*k8s.Cluster) []graph.Edge{
-	admin, token, exec, ephemeral, podPatch, runPod, privPod, secret,
+	admin, token, exec, ephemeral, podPatch, runPod, privPod, secret, plant,
 	escape, node,
 }
 
@@ -58,6 +58,14 @@ func away(g k8s.Grant, what string) string {
 		return "swap " + strings.TrimPrefix(g.Role, "/") + " for a smaller role in " + g.Via
 	}
 	return "take " + what + " away from " + g.Via
+}
+
+// when it takes two rights, losing one of em is enough
+func fixes(a, b string) []string {
+	if a == b {
+		return []string{a}
+	}
+	return []string{a, b}
 }
 
 func others(c *k8s.Cluster, sa k8s.SA, g k8s.Grant) []k8s.SA {
