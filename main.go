@@ -119,7 +119,9 @@ func run(dir, context string) {
 
 	var starts []string
 	var chains [][]graph.Edge
+	var blasts []sink.Blast
 	for _, p := range entries {
+		blasts = append(blasts, sink.Blast{From: p.ID(), Reach: g.Reach(p.ID())})
 		if path := g.Path(p.ID(), hops.Crown); path != nil {
 			starts = append(starts, p.ID())
 			chains = append(chains, path)
@@ -130,6 +132,7 @@ func run(dir, context string) {
 	for i, path := range chains {
 		sink.Card(os.Stdout, i+1, path, down)
 	}
+	sink.Blasts(os.Stdout, blasts, hops.Crown)
 	if len(chains) > 0 {
 		fixes, left := g.Cut(starts, hops.Crown)
 		sink.Fix(os.Stdout, fixes, left, len(chains))
