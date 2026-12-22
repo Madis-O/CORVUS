@@ -20,6 +20,7 @@ var ErrNoDoors = errors.New("none of em public")
 type Options struct {
 	Dir   string // yaml folder
 	Ask   string // check the yaml with this cluster
+	Live  string // skip the yaml, read this cluster
 	From  string // pretend someone already owns this
 	Minor int    // k8s 1.x, 0 = find out or assume a new one
 }
@@ -57,7 +58,7 @@ type Result struct {
 
 func Run(o Options) (*Result, error) {
 	r := &Result{}
-	c, err := k8s.Load(o.Dir)
+	c, err := load(o, r)
 	if err != nil {
 		return nil, err
 	}
@@ -74,6 +75,11 @@ func Run(o Options) (*Result, error) {
 		}
 		// before the map gets built, a token thats still there is still a way in
 		r.Tokens = pods.Tokens(c)
+		if c.Minor == 0 {
+			if c.Minor, err = live.Minor(o.Ask); err != nil {
+				return nil, err
+			}
+		}
 	}
 
 	doors, err := doors(c, o.From)
@@ -97,6 +103,18 @@ func Run(o Options) (*Result, error) {
 	}
 	r.fill(g, doors)
 	return r, nil
+}
+
+func load(o Options, r *Result) (*k8s.Cluster, error) {
+	if o.Live == "" {
+		return k8s.Load(o.Dir)
+	}
+	raw, notes, err := live.Read(o.Live)
+	if err != nil {
+		return nil, err
+	}
+	r.Notes = notes
+	return k8s.Read(raw, o.Live)
 }
 
 type door struct{ from, via string }

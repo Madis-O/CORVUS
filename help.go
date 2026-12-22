@@ -6,6 +6,7 @@ package main
 const help = `usage: corvus [command] [flags]
 
   run <folder>              find the ways in, in a folder of k8s yaml
+  run --live <context>      same, but straight from a real cluster, only reads
 
 flags:
   --ask <context>     check the yaml with a real cluster, only asks, changes nothing

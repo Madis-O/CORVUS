@@ -79,8 +79,8 @@ func (c *Cluster) Guarded(ns string) bool {
 	return c.Level[ns] == "baseline" || c.Level[ns] == "restricted"
 }
 
-// can this pod really get out, or does k8s refuse to start it
-func (c *Cluster) Escapes(p Pod) bool { return len(p.Holes) > 0 && !c.Guarded(p.NS) }
+// can this pod really get out. one thats already running doesnt care what the namespace says now
+func (c *Cluster) Escapes(p Pod) bool { return len(p.Holes) > 0 && (p.Running || !c.Guarded(p.NS)) }
 
 // a namespace where nobody stops a privileged pod. these two are in every cluster, yaml or not
 func (c *Cluster) OpenNS() (string, bool) {

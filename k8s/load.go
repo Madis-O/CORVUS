@@ -4,11 +4,13 @@
 package k8s
 
 import (
+	"bytes"
 	"cmp"
 	"errors"
 	"fmt"
 	"io"
 	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -21,11 +23,13 @@ type meta struct {
 	Name, Namespace string
 	Labels          map[string]string
 	Annotations     map[string]string
+	Owners          []struct{ Kind, Name string } `yaml:"ownerReferences"`
 }
 
 type template struct {
 	Metadata meta
 	Spec     podSpec
+	Status   struct{ Phase string }
 }
 
 func newCluster() *Cluster {
@@ -33,7 +37,7 @@ func newCluster() *Cluster {
 		automount: map[SA]*bool{}, labels: map[string]map[string]string{}, aggregates: map[string][]map[string]string{}}
 }
 
-// a folder with yaml, or one file
+// a folder with yaml, or one file (thats how a snapshot comes in)
 func Load(dir string) (*Cluster, error) {
 	c := newCluster()
 	err := filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {
@@ -54,11 +58,21 @@ func Load(dir string) (*Cluster, error) {
 	return c, c.finish(dir)
 }
 
+// what kubectl hands you, json is yaml too so its the same reader
+func Read(raw []byte, from string) (*Cluster, error) {
+	c := newCluster()
+	if err := c.read(bytes.NewReader(raw), from); err != nil {
+		return nil, fmt.Errorf("%s: %w", from, err)
+	}
+	return c, c.finish(from)
+}
+
 func (c *Cluster) finish(from string) error {
 	if len(c.Pods) == 0 {
 		return fmt.Errorf("no pods in %s, wrong folder?", from)
 	}
 	c.aggregate()
+	c.merge()
 	return nil
 }
 
@@ -72,7 +86,10 @@ func (c *Cluster) readFile(path string) error {
 }
 
 func (c *Cluster) read(r io.Reader, from string) error {
-	c.file = filepath.ToSlash(from)
+	c.file = ""
+	if ext := filepath.Ext(from); ext == ".yaml" || ext == ".yml" {
+		c.file = filepath.ToSlash(from) // line numbers in a snapshot dont mean anything
+	}
 	for dec := yaml.NewDecoder(r); ; {
 		var doc yaml.Node
 		err := dec.Decode(&doc)
@@ -108,6 +125,9 @@ func (c *Cluster) add(n *yaml.Node) error {
 				return err
 			}
 		}
+
+	case "CorvusSnapshot":
+		return n.Decode(&struct{ Minor *int }{&c.Minor})
 
 	case "Pod":
 		var o template
@@ -307,13 +327,75 @@ func (c *Cluster) addPod(n *yaml.Node, kind string, m meta, t template) {
 	if s.NodeName != "" {
 		p.Nodes = []string{s.NodeName}
 	}
+	switch t.Status.Phase {
+	case "":
+	case "Succeeded", "Failed":
+		return // done, its token died with it
+	default:
+		// on a real pod k8s already filled in the token volume, so what you see is what it has
+		p.Running, p.full = true, m.Name
+		has := p.OwnToken
+		p.Automount, p.OwnToken = &has, false
+		p.Kind, p.Name = owner(m)
+	}
 	p.Holes = s.holes(p.ID())
 	c.Pods = append(c.Pods, p)
 	c.at(p.ID(), n)
 }
 
+// web-7d9f-x2x -> the deployment web, so 20 copies dont turn into 20 chains
+func owner(m meta) (kind, name string) {
+	if len(m.Owners) == 0 || m.Owners[0].Kind == "Node" {
+		return "Pod", m.Name
+	}
+	o := m.Owners[0]
+	if short, ok := strings.CutSuffix(o.Name, "-"+m.Labels["pod-template-hash"]); ok && o.Kind == "ReplicaSet" {
+		return "Deployment", short
+	}
+	// a cronjob names its jobs after the time
+	if i := strings.LastIndex(o.Name, "-"); o.Kind == "Job" && len(o.Name)-i > 8 && strings.Trim(o.Name[i+1:], "0123456789") == "" {
+		return "CronJob", o.Name[:i]
+	}
+	return o.Kind, o.Name
+}
+
+// copies of the same thing become one pod on more nodes. a copy thats different keeps its own name,
+// thats how you spot a fix that only landed on half of em
+func (c *Cluster) merge() {
+	first := map[string]int{}
+	var out []Pod
+	for _, p := range c.Pods {
+		i, seen := first[p.ID()]
+		switch {
+		case !p.Running || !seen:
+			first[p.ID()] = len(out)
+			out = append(out, p)
+		case out[i].same(p):
+			for _, n := range p.Nodes {
+				if !slices.Contains(out[i].Nodes, n) {
+					out[i].Nodes = append(out[i].Nodes, n)
+				}
+			}
+		default:
+			old := p.ID()
+			p.Name = p.full
+			for h := range p.Holes {
+				p.Holes[h].Fix = strings.ReplaceAll(p.Holes[h].Fix, old, p.ID())
+			}
+			out = append(out, p)
+		}
+	}
+	c.Pods = out
+}
+
+func (p Pod) same(q Pod) bool {
+	return p.SA == q.SA && *p.Automount == *q.Automount && p.HostPort == q.HostPort && slices.Equal(p.Holes, q.Holes)
+}
+
 func (c *Cluster) at(id string, n *yaml.Node) {
-	c.Where[id] = fmt.Sprintf("%s:%d", c.file, n.Line)
+	if c.file != "" {
+		c.Where[id] = fmt.Sprintf("%s:%d", c.file, n.Line)
+	}
 }
 
 const tokenOf = "kubernetes.io/service-account.name"
@@ -324,6 +406,9 @@ var clouds = map[string]string{
 	"iam.gke.io/gcp-service-account":    "gcp ",
 	"azure.workload.identity/client-id": "azure ",
 }
+
+// the only annotations CORVUS ever looks at
+var Annotations = append(slices.Collect(maps.Keys(clouds)), tokenOf)
 
 func cloudRole(notes map[string]string) string {
 	for key, cloud := range clouds {

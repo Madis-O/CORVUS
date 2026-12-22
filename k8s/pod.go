@@ -18,7 +18,10 @@ type Pod struct {
 	Holes          []Hole   // ways out to the node
 	HostPort       bool     // reachable on the nodes own ip
 	Nodes          []string // empty = could be anywhere
+	Running        bool     // came from a real cluster
 	Stale          bool     // yaml says no token, the running one still has it
+
+	full string // the real name when its a copy
 }
 
 func (p Pod) ID() string { return "pod/" + p.NS + "/" + p.Name }

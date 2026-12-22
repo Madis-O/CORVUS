@@ -29,6 +29,7 @@ func main() {
 	fs.SetOutput(io.Discard)
 	var o options
 	fs.StringVar(&o.Ask, "ask", "", "")
+	fs.StringVar(&o.Live, "live", "", "")
 	fs.StringVar(&o.From, "from", "", "")
 	fs.StringVar(&o.out, "out", "", "")
 	fs.StringVar(&o.baseline, "baseline", "", "")
@@ -72,14 +73,19 @@ func main() {
 	if o.fail == "new" && o.baseline == "" {
 		usage("--fail new needs a --baseline to compare with")
 	}
+	if o.Ask != "" && o.Live != "" {
+		usage("--ask checks your yaml, --live skips it. pick one")
+	}
 
 	cmd := ""
 	if len(words) > 0 {
 		cmd, words = words[0], words[1:]
 	}
 	switch {
-	case cmd == "run" && len(words) == 1:
+	case cmd == "run" && len(words) == 1 && o.Live == "":
 		o.Dir = words[0]
+		run(o)
+	case cmd == "run" && len(words) == 0 && o.Live != "":
 		run(o)
 	case cmd == "" && flags == 0 && ui.Interactive():
 		ui.Banner(version, "find · ask · fix  |  "+shortDir("."))
@@ -87,7 +93,7 @@ func main() {
 		if err != nil {
 			log.Fatal(err)
 		}
-		if pick.Dir != "" {
+		if pick.Dir != "" || pick.Live != "" {
 			run(pick)
 		}
 	default:

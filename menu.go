@@ -19,6 +19,7 @@ func menu() (o options, err error) {
 		pick, ok := ui.Select("Action", []ui.Item{
 			{Label: "Scan a folder", Desc: "Find the chains in your k8s yaml", Value: "scan"},
 			{Label: "Scan + ask cluster", Desc: "Same, but check the yaml with a real cluster", Value: "ask"},
+			{Label: "Scan a cluster", Desc: "No yaml, straight from the real thing, only reads", Value: "live"},
 			{Label: "Color theme", Desc: "dark, light or mono", Value: "theme"},
 			{Label: "Exit"},
 		})
@@ -39,6 +40,10 @@ func menu() (o options, err error) {
 			if context == "" {
 				continue
 			}
+		}
+		if pick == "live" {
+			o.Live = context
+			return o, nil
 		}
 		if dir, ok := askDir(); ok {
 			o.Dir, o.Ask = dir, context

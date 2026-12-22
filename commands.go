@@ -51,7 +51,7 @@ func run(o options) {
 }
 
 func look(o scan.Options) (*scan.Result, error) {
-	if at := o.Ask; at != "" {
+	if at := o.Ask + o.Live; at != "" {
 		ui.Busy("asking %s ...", ui.Clean(at))
 		defer ui.ClearBusy()
 	}
