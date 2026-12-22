@@ -4,12 +4,15 @@
 package k8s
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
+	"strings"
 
 	"go.yaml.in/yaml/v3"
 )
@@ -178,13 +181,14 @@ func (c *Cluster) add(n *yaml.Node) error {
 			Metadata meta
 			Spec     struct {
 				Type     string
+				External []string `yaml:"externalIPs"`
 				Selector map[string]string
 			}
 		}
 		if err := n.Decode(&o); err != nil {
 			return err
 		}
-		c.Services = append(c.Services, Service{ns(o.Metadata), o.Metadata.Name, o.Spec.Type, o.Spec.Selector})
+		c.Services = append(c.Services, Service{ns(o.Metadata), o.Metadata.Name, o.Spec.Type, len(o.Spec.External) > 0, o.Spec.Selector})
 
 	case "Ingress":
 		type backend struct{ Service struct{ Name string } }
@@ -208,6 +212,32 @@ func (c *Cluster) add(n *yaml.Node) error {
 			}
 		}
 		c.Routes = append(c.Routes, i)
+
+	case "HTTPRoute", "GRPCRoute", "TLSRoute", "TCPRoute", "UDPRoute":
+		type ref struct{ Kind, Name, Namespace string }
+		var o struct {
+			Metadata meta
+			Spec     struct {
+				Parents []ref `yaml:"parentRefs"`
+				Rules   []struct {
+					Backends []ref `yaml:"backendRefs"`
+				}
+			}
+		}
+		if err := n.Decode(&o); err != nil {
+			return err
+		}
+		// hanging on a service instead of a gateway = mesh stuff, thats not a front door
+		if !slices.ContainsFunc(o.Spec.Parents, func(p ref) bool { return p.Kind != "Service" }) {
+			return nil
+		}
+		r := Route{ID: strings.ToLower(head.Kind) + "/" + ns(o.Metadata) + "/" + o.Metadata.Name}
+		for _, rule := range o.Spec.Rules {
+			for _, b := range rule.Backends {
+				r.Services = append(r.Services, cmp.Or(b.Namespace, ns(o.Metadata))+"/"+b.Name)
+			}
+		}
+		c.Routes = append(c.Routes, r)
 
 	case "Role", "ClusterRole":
 		var o struct {
@@ -263,7 +293,7 @@ func (c *Cluster) add(n *yaml.Node) error {
 func (c *Cluster) addPod(n *yaml.Node, kind string, m meta, t template) {
 	s := t.Spec
 	p := Pod{Kind: kind, NS: ns(m), Name: m.Name, SA: SA{ns(m), s.account()},
-		Labels: t.Metadata.Labels, Automount: s.Automount}
+		Labels: t.Metadata.Labels, Automount: s.Automount, HostPort: s.hostPort()}
 	if s.NodeName != "" {
 		p.Nodes = []string{s.NodeName}
 	}

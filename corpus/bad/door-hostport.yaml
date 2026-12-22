@@ -1,0 +1,8 @@
+#door-hostport.yaml  no service at all, just a port on the node
+#want: token admin > cluster-admin
+
+{kind: ServiceAccount, apiVersion: v1, metadata: {name: web, namespace: a}}
+---
+{kind: Pod, apiVersion: v1, metadata: {name: web, namespace: a, labels: {app: web}}, spec: {serviceAccountName: web, containers: [{name: c, image: nginx, ports: [{containerPort: 80, hostPort: 80}]}]}}
+---
+{kind: ClusterRoleBinding, apiVersion: rbac.authorization.k8s.io/v1, metadata: {name: b}, roleRef: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: cluster-admin}, subjects: [{kind: ServiceAccount, name: web, namespace: a}]}

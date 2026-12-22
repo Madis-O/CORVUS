@@ -7,6 +7,7 @@ import "slices"
 
 type Service struct {
 	NS, Name, Type string
+	External       bool // has externalIPs
 	Selector       map[string]string
 }
 
@@ -14,7 +15,7 @@ func (s Service) picks(p Pod) bool {
 	return s.NS == p.NS && len(s.Selector) > 0 && HasAll(p.Labels, s.Selector)
 }
 
-// What an Ingress sends traffic to. Services are "ns/name"
+// Ingress and the newer gateway routes. Services are "ns/name"
 type Route struct {
 	ID       string
 	Services []string
@@ -44,11 +45,17 @@ func (c *Cluster) door(p Pod) string {
 		if s.Type == "NodePort" || s.Type == "LoadBalancer" {
 			return s.Type + " service/" + s.NS + "/" + s.Name
 		}
+		if s.External {
+			return "externalIPs on service/" + s.NS + "/" + s.Name
+		}
 		for _, r := range c.Routes {
 			if slices.Contains(r.Services, s.NS+"/"+s.Name) {
 				return r.ID
 			}
 		}
+	}
+	if p.HostPort {
+		return "a port on the node itself"
 	}
 	return ""
 }
