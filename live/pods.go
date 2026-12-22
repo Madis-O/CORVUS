@@ -24,8 +24,34 @@ type livePod struct {
 	}
 	Spec struct {
 		ServiceAccountName string
+		NodeName           string
+		HostNetwork        bool
+		HostUsers          *bool
 		Containers         []struct {
-			VolumeMounts []struct{ MountPath string }
+			SecurityContext struct {
+				Privileged bool
+				Caps       struct{ Add []string } `json:"capabilities"`
+			} `json:"securityContext"`
+			VolumeMounts []struct {
+				Name      string
+				MountPath string
+				ReadOnly  bool
+			}
+		}
+		InitContainers []struct {
+			SecurityContext struct {
+				Privileged bool
+				Caps       struct{ Add []string } `json:"capabilities"`
+			} `json:"securityContext"`
+			VolumeMounts []struct {
+				Name      string
+				MountPath string
+				ReadOnly  bool
+			}
+		}
+		Volumes []struct {
+			Name     string
+			HostPath *struct{ Path string }
 		}
 	}
 	Status struct {
@@ -121,6 +147,73 @@ func (l PodList) up(p k8s.Pod) bool {
 			if s.State.Running != nil {
 				return true
 			}
+		}
+	}
+	return false
+}
+
+// LiveState returns live running pods matching p (running container, mounted token, nodes, hostNetwork, escape spec).
+type LivePodInfo struct {
+	Found       bool
+	Running     bool
+	HasToken    bool
+	HostNetwork bool
+	HasEscape   bool
+	Nodes       []string
+}
+
+func (l PodList) Info(p k8s.Pod) LivePodInfo {
+	var info LivePodInfo
+	seenNode := map[string]bool{}
+	for _, i := range l.Items {
+		if !i.is(p) || i.Status.Phase == "Succeeded" || i.Status.Phase == "Failed" {
+			continue
+		}
+		info.Found = true
+		running := false
+		for _, s := range i.Status.ContainerStatuses {
+			if s.State.Running != nil {
+				running = true
+				break
+			}
+		}
+		if running {
+			info.Running = true
+		}
+		if i.hasToken() {
+			info.HasToken = true
+		}
+		if i.Spec.HostNetwork {
+			info.HostNetwork = true
+		}
+		if i.hasEscape() {
+			info.HasEscape = true
+		}
+		if i.Spec.NodeName != "" && !seenNode[i.Spec.NodeName] {
+			seenNode[i.Spec.NodeName] = true
+			info.Nodes = append(info.Nodes, i.Spec.NodeName)
+		}
+	}
+	return info
+}
+
+func (i livePod) hasEscape() bool {
+	if i.Spec.HostUsers != nil && !*i.Spec.HostUsers {
+		return false
+	}
+	for _, c := range i.Spec.Containers {
+		if c.SecurityContext.Privileged || len(c.SecurityContext.Caps.Add) > 0 {
+			return true
+		}
+	}
+	for _, c := range i.Spec.InitContainers {
+		if c.SecurityContext.Privileged || len(c.SecurityContext.Caps.Add) > 0 {
+			return true
+		}
+	}
+	for _, v := range i.Spec.Volumes {
+		if v.HostPath != nil && v.HostPath.Path != "" {
+			return true
 		}
 	}
 	return false

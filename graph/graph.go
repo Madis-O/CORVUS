@@ -21,6 +21,8 @@ type Edge struct {
 	Ask      k8s.Ask  // what a real cluster can confirm, empty = not about rights
 	Asked    bool     // and it said yes
 	Probe    string   // namespace that would have to accept a privileged pod, empty = no need
+	Proven   bool     // confirmed end-to-end by live apiserver SAR + dry-run=server admission + live state
+	Proof    string   // exact non-mutating verification evidence from apiserver
 }
 
 type Graph map[string][]Edge

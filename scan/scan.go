@@ -21,14 +21,16 @@ type Options struct {
 	Dir   string // yaml folder or a snapshot
 	Ask   string // check the yaml with this cluster
 	Live  string // skip the yaml, read this cluster
+	Prove string // verify every hop end-to-end against this cluster (SAR + dry-run=server + live pod state)
 	From  string // pretend someone already owns this
 	Minor int    // k8s 1.x, 0 = find out or assume a new one
 }
 
 type Chain struct {
-	Door string
-	Path []graph.Edge
-	New  bool // wasnt in the baseline
+	Verdict string // "PROVEN", "PARTIAL", or "MAYBE"
+	Door    string
+	Path    []graph.Edge
+	New     bool // wasnt in the baseline
 }
 
 // where it starts and the worst place it ends, thats what makes a chain the same chain
@@ -70,14 +72,15 @@ func Run(o Options) (*Result, error) {
 	r.Notes = append(r.Notes, c.BlockedDoors()...)
 
 	var pods live.PodList
-	if o.Ask != "" {
-		if pods, err = live.Pods(o.Ask); err != nil {
+	verifyCtx := cmp.Or(o.Prove, o.Ask)
+	if verifyCtx != "" {
+		if pods, err = live.Pods(verifyCtx); err != nil {
 			return nil, err
 		}
 		// before the map gets built, a token thats still there is still a way in
 		r.Tokens = pods.Tokens(c)
 		if c.Minor == 0 {
-			if c.Minor, err = live.Minor(o.Ask); err != nil {
+			if c.Minor, err = live.Minor(verifyCtx); err != nil {
 				return nil, err
 			}
 		}
@@ -92,7 +95,14 @@ func Run(o Options) (*Result, error) {
 		starts = append(starts, d.from)
 	}
 	g := hops.Build(c).Around(starts)
-	if o.Ask != "" {
+	if o.Prove != "" {
+		proven, says, err := live.Prove(o.Prove, c, g, pods)
+		if err != nil {
+			return nil, err
+		}
+		g, r.Down = proven, pods.Down(c)
+		r.Dropped = append(r.Dropped, says...)
+	} else if o.Ask != "" {
 		checked, no, err := live.Check(o.Ask, g)
 		if err != nil {
 			return nil, err
@@ -102,12 +112,14 @@ func Run(o Options) (*Result, error) {
 		}
 		g, r.Down = checked, pods.Down(c)
 	}
-	if at := cmp.Or(o.Ask, o.Live); at != "" {
-		var says []string
-		g, says = live.Probe(at, g)
-		r.Dropped = append(r.Dropped, says...)
+	if o.Prove == "" {
+		if at := cmp.Or(o.Ask, o.Live); at != "" {
+			var says []string
+			g, says = live.Probe(at, g)
+			r.Dropped = append(r.Dropped, says...)
+		}
 	}
-	r.fill(g, doors)
+	r.fill(g, doors, o.Prove != "")
 	return r, nil
 }
 
@@ -148,14 +160,15 @@ func doors(c *k8s.Cluster, from string) ([]door, error) {
 	return out, nil
 }
 
-func (r *Result) fill(g graph.Graph, doors []door) {
+func (r *Result) fill(g graph.Graph, doors []door, proving bool) {
 	var starts []string
 	for _, d := range doors {
 		b := Blast{From: d.from, Reach: g.Reach(d.from)}
 		b.Worst = hops.Worst(b.Reach)
 		r.Blasts = append(r.Blasts, b)
 		if b.Worst != "" {
-			r.Chains = append(r.Chains, Chain{Door: d.via, Path: g.Path(d.from, b.Worst)})
+			path := g.Path(d.from, b.Worst)
+			r.Chains = append(r.Chains, Chain{Verdict: chainVerdict(path, proving), Door: d.via, Path: path})
 			starts = append(starts, d.from)
 		}
 	}
@@ -184,4 +197,36 @@ func (r *Result) New() int {
 		}
 	}
 	return n
+}
+
+func (r *Result) ProvenCount() int {
+	n := 0
+	for _, c := range r.Chains {
+		if c.Verdict == "PROVEN" {
+			n++
+		}
+	}
+	return n
+}
+
+func chainVerdict(path []graph.Edge, proving bool) string {
+	if !proving || len(path) == 0 {
+		return "MAYBE"
+	}
+	all := true
+	any := false
+	for _, e := range path {
+		if e.Proven {
+			any = true
+		} else {
+			all = false
+		}
+	}
+	if all {
+		return "PROVEN"
+	}
+	if any {
+		return "PARTIAL"
+	}
+	return "MAYBE"
 }
