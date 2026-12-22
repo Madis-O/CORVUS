@@ -17,6 +17,7 @@ type Cluster struct {
 	Bindings []Binding
 	Clouds   map[SA]string     // account -> the cloud role it can become
 	Level    map[string]string // namespace -> pod security level it enforces
+	Policies []string          // admission rules CORVUS cant read
 	Mutators []string          // webhooks that rewrite what gets created
 	Where    map[string]string // id -> file:line
 	Minor    int               // k8s 1.x, 0 = assume a new one

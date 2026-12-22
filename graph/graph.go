@@ -20,6 +20,7 @@ type Edge struct {
 	Revoke   []string // a key that keeps working after the fix. which one first, then what to do
 	Ask      k8s.Ask  // what a real cluster can confirm, empty = not about rights
 	Asked    bool     // and it said yes
+	Probe    string   // namespace that would have to accept a privileged pod, empty = no need
 }
 
 type Graph map[string][]Edge

@@ -190,6 +190,13 @@ func (c *Cluster) add(n *yaml.Node) error {
 		}
 		c.Mutators = append(c.Mutators, o.Metadata.Name)
 
+	case "ValidatingAdmissionPolicy", "ValidatingWebhookConfiguration", "ClusterPolicy", "ConstraintTemplate":
+		var o struct{ Metadata meta }
+		if err := n.Decode(&o); err != nil {
+			return err
+		}
+		c.Policies = append(c.Policies, head.Kind+"/"+o.Metadata.Name)
+
 	case "Secret":
 		// only who its for, the secret itself never gets read into CORVUS
 		var o struct {

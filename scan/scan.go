@@ -101,6 +101,11 @@ func Run(o Options) (*Result, error) {
 		}
 		g, r.Down = checked, pods.Down(c)
 	}
+	if at := cmp.Or(o.Ask, o.Live); at != "" {
+		var says []string
+		g, says = live.Probe(at, g)
+		r.Dropped = append(r.Dropped, says...)
+	}
 	r.fill(g, doors)
 	return r, nil
 }

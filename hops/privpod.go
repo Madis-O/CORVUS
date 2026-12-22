@@ -28,7 +28,7 @@ func privPod(c *k8s.Cluster) []graph.Edge {
 			ask.NS = ns
 			out = append(out, graph.Edge{From: sa.ID(), To: anyNode, How: "privpod", Src: s.Via,
 				Why: s.say() + " from " + s.Via + ", and " + ns + " doesnt refuse a privileged one", Fix: fix,
-				Look: s.say() + " in " + ns + " with privileged on, by " + sa.User(), Ask: ask})
+				Look: s.say() + " in " + ns + " with privileged on, by " + sa.User(), Ask: ask, Probe: ns})
 		}
 	}
 	return out

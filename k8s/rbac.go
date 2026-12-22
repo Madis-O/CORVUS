@@ -182,6 +182,9 @@ func (c *Cluster) Notes() []string {
 			out = append(out, fmt.Sprintf("%s %s, but %s enforces %s so k8s wont start it", p.ID(), p.Holes[0].Why, p.NS, c.Level[p.NS]))
 		}
 	}
+	if len(c.Policies) > 0 {
+		out = append(out, fmt.Sprintf("found %s, CORVUS cant read those rules. --ask tries them for real with a dry run", strings.Join(c.Policies, ", ")))
+	}
 	return out
 }
 
