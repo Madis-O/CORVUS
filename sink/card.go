@@ -7,15 +7,17 @@ import (
 	"fmt"
 	"io"
 
-	"github.com/Madis-O/CORVUS/graph"
+	"github.com/Madis-O/CORVUS/scan"
 	"github.com/Madis-O/CORVUS/ui"
 )
 
 // down = pods that are not up right now, nil when nobody looked
-func Card(w io.Writer, n int, path []graph.Edge, down map[string]bool) {
+func Card(w io.Writer, n int, c scan.Chain, down map[string]bool, where map[string]string) {
+	path := c.Path
 	last := len(path) - 1
 	fmt.Fprintf(w, "\n%s %s  %s %s %s  %s\n", ui.Maybe("[MAYBE]"), ui.Accent(fmt.Sprintf("#%d", n)),
 		ui.Text(ui.Clean(path[0].From)), ui.Muted("->"), ui.Crown(ui.Clean(path[last].To)), ui.Muted(plural(len(path), "hop")))
+	fmt.Fprintf(w, "  %s %s\n", ui.Muted("door  :"), ui.Text(ui.Clean(c.Door)))
 	if down[path[0].From] {
 		note(w, path[0].From)
 	}
@@ -24,13 +26,17 @@ func Card(w io.Writer, n int, path []graph.Edge, down map[string]bool) {
 		if i == last {
 			to = ui.Crown(ui.Clean(e.To))
 		}
-		fmt.Fprintf(w, "  %s %s %s %s %s\n", ui.Muted(fmt.Sprintf("hop %d :", i+1)), ui.Accent(fmt.Sprintf("%-7s", e.How)),
+		fmt.Fprintf(w, "  %s %s %s %s %s\n", ui.Muted(fmt.Sprintf("hop %d :", i+1)), ui.Accent(fmt.Sprintf("%-9s", e.How)),
 			ui.Text(ui.Clean(e.From)), ui.Muted("->"), to)
 		why := e.Why
 		if e.Asked {
 			why += " · real cluster says yes"
 		}
-		fmt.Fprintf(w, "          %s\n", ui.Muted(ui.Clean(why)))
+		at := ""
+		if line := where[e.Src]; line != "" {
+			at = "  " + ui.Dim(ui.Clean(line))
+		}
+		fmt.Fprintf(w, "          %s%s\n", ui.Muted(ui.Clean(why)), at)
 		if e.Blind {
 			fmt.Fprintf(w, "          %s %s\n", ui.Maybe("blind spot"), ui.Text("not in the audit log. "+ui.Clean(e.Look)))
 		} else {

@@ -13,8 +13,8 @@ import (
 	"github.com/Madis-O/CORVUS/ui"
 )
 
-// empty dir = exit
-func menu() (dir, context string, err error) {
+// nothing in it = exit
+func menu() (o options, err error) {
 	for {
 		pick, ok := ui.Select("Action", []ui.Item{
 			{Label: "Scan a folder", Desc: "Find the chains in your k8s yaml", Value: "scan"},
@@ -23,25 +23,26 @@ func menu() (dir, context string, err error) {
 			{Label: "Exit"},
 		})
 		if !ok || pick == "" {
-			return "", "", nil
+			return o, nil
 		}
 		if pick == "theme" {
 			if err := pickTheme(); err != nil {
-				return "", "", err
+				return o, err
 			}
 			continue
 		}
 		context := ""
-		if pick == "ask" {
+		if pick != "scan" {
 			if context, err = pickCluster(); err != nil {
-				return "", "", err
+				return o, err
 			}
 			if context == "" {
 				continue
 			}
 		}
 		if dir, ok := askDir(); ok {
-			return dir, context, nil
+			o.Dir, o.Ask = dir, context
+			return o, nil
 		}
 	}
 }
@@ -51,7 +52,7 @@ func pickCluster() (string, error) {
 	if err != nil {
 		return "", err
 	}
-	title := "Which cluster (only asks, changes nothing)"
+	title := "Which cluster (only looks, changes nothing)"
 	if len(names) == 0 {
 		title = "kubectl doesnt know any clusters yet"
 	}

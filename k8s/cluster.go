@@ -11,11 +11,14 @@ import (
 type Cluster struct {
 	Pods     []Pod
 	Services []Service
-	Ingress  []Ingress
+	Routes   []Route
 	Tokens   []TokenSecret
 	Roles    map[string][]Rule // "ns/name", cluster roles are "/name"
 	Bindings []Binding
+	Level    map[string]string // namespace -> pod security level it enforces
+	Where    map[string]string // id -> file:line
 
+	file      string // the one its reading right now
 	automount map[SA]*bool
 }
 
@@ -26,65 +29,13 @@ func (s SA) ID() string { return "sa/" + s.NS + "/" + s.Name }
 // how k8s itself writes it, in rbac and in the audit log
 func (s SA) User() string { return "system:serviceaccount:" + s.NS + ":" + s.Name }
 
-type Pod struct {
-	NS, Name   string
-	SA         SA
-	Labels     map[string]string
-	Automount  *bool
-	Privileged bool
-	Node       string
-	Stale      bool // yaml says no token, the running one still has it
-}
-
-func (p Pod) ID() string { return "pod/" + p.NS + "/" + p.Name }
-
-type Service struct {
-	NS, Name, Type string
-	Selector       map[string]string
-}
-
-func (s Service) picks(p Pod) bool {
-	if s.NS != p.NS || len(s.Selector) == 0 {
-		return false
-	}
-	for k, v := range s.Selector {
-		if got, ok := p.Labels[k]; !ok || got != v {
-			return false
-		}
-	}
-	return true
-}
-
 // a secret with an accounts token in it. same namespace as the account, k8s forces that
 type TokenSecret struct {
 	Name string
 	SA   SA
 }
 
-type Ingress struct {
-	NS       string
-	Services []string // names it sends traffic to, always in its own namespace
-}
-
-func (c *Cluster) public(s Service) bool {
-	return s.Type == "NodePort" || s.Type == "LoadBalancer" ||
-		slices.ContainsFunc(c.Ingress, func(i Ingress) bool {
-			return i.NS == s.NS && slices.Contains(i.Services, s.Name)
-		})
-}
-
-// pods the outside can reach
-func (c *Cluster) Exposed() []Pod {
-	var out []Pod
-	for _, p := range c.Pods {
-		if slices.ContainsFunc(c.Services, func(s Service) bool {
-			return c.public(s) && s.picks(p)
-		}) {
-			out = append(out, p)
-		}
-	}
-	return out
-}
+func (t TokenSecret) ID() string { return "secret/" + t.SA.NS + "/" + t.Name }
 
 // pod setting beats the account setting, and k8s mounts it when nobody says anything
 func (c *Cluster) TokenMounted(p Pod) bool {
@@ -117,3 +68,11 @@ func (c *Cluster) SAs() []SA {
 	})
 	return out
 }
+
+// baseline and restricted both refuse privileged, host paths and the rest of the bad stuff
+func (c *Cluster) Guarded(ns string) bool {
+	return c.Level[ns] == "baseline" || c.Level[ns] == "restricted"
+}
+
+// can this pod really get out, or does k8s refuse to start it
+func (c *Cluster) Escapes(p Pod) bool { return len(p.Holes) > 0 && !c.Guarded(p.NS) }

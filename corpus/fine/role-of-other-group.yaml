@@ -1,0 +1,20 @@
+#role-of-other-group.yaml  right is for the accounts in b
+#want: nothing
+
+{kind: Namespace, apiVersion: v1, metadata: {name: a, labels: {pod-security.kubernetes.io/enforce: baseline}}}
+---
+{kind: ServiceAccount, apiVersion: v1, metadata: {name: web, namespace: a}}
+---
+{kind: Pod, apiVersion: v1, metadata: {name: web, namespace: a, labels: {app: web}}, spec: {serviceAccountName: web, containers: [{name: c, image: nginx}]}}
+---
+{kind: Service, apiVersion: v1, metadata: {name: web, namespace: a}, spec: {type: LoadBalancer, selector: {app: web}, ports: [{port: 80}]}}
+---
+{kind: ServiceAccount, apiVersion: v1, metadata: {name: boss, namespace: a}}
+---
+{kind: Deployment, apiVersion: apps/v1, metadata: {name: boss, namespace: a}, spec: {selector: {matchLabels: {app: boss}}, template: {metadata: {labels: {app: boss}}, spec: {serviceAccountName: boss, containers: [{name: c, image: nginx}]}}}}
+---
+{kind: ClusterRoleBinding, apiVersion: rbac.authorization.k8s.io/v1, metadata: {name: boss}, roleRef: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: cluster-admin}, subjects: [{kind: ServiceAccount, name: boss, namespace: a}]}
+---
+{kind: Role, apiVersion: rbac.authorization.k8s.io/v1, metadata: {name: r, namespace: a}, rules: [{apiGroups: [""], resources: [pods/exec], verbs: [create]}]}
+---
+{kind: RoleBinding, apiVersion: rbac.authorization.k8s.io/v1, metadata: {name: b, namespace: a}, roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: r}, subjects: [{kind: Group, name: "system:serviceaccounts:b", apiGroup: rbac.authorization.k8s.io}]}

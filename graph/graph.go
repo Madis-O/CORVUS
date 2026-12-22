@@ -12,7 +12,8 @@ import (
 type Edge struct {
 	From, To string
 	How, Why string
-	Fix      string   // what kills this arrow, empty = nothing sane
+	Fix      []string // any one of these kills the arrow, empty = nothing sane
+	Src      string   // the thing in your yaml that makes this possible
 	Look     string   // what you see in the audit log when someone does this
 	Blind    bool     // audit log cant see it, Look says what can
 	Noise    []string // when an alert on this is worth it, and when it just spams you

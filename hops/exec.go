@@ -12,14 +12,21 @@ import (
 )
 
 func exec(c *k8s.Cluster) []graph.Edge {
+	return intoPods(c, "exec", "pods/exec", "create")
+}
+
+// one pod per arrow, for everything that ends up inside a running pod
+func intoPods(c *k8s.Cluster, how, resource string, verbs ...string) []graph.Edge {
+	res, sub, _ := strings.Cut(resource, "/")
 	var out []graph.Edge
 	for _, sa := range c.SAs() {
-		for _, g := range c.Grants(sa, "create", "", "pods/exec") {
+		for _, r := range can(c, sa, "", resource, verbs...) {
 			for _, p := range c.Pods {
-				if name, ok := named(g.Names, p.Name); ok && (g.NS == "" || g.NS == p.NS) {
-					out = append(out, graph.Edge{From: sa.ID(), To: p.ID(), How: "exec",
-						Why: "pods/exec from " + g.Via, Fix: "take pods/exec away from " + g.Via, Look: "pods/exec in " + p.NS + " by " + sa.User(),
-						Ask: k8s.Ask{SA: sa, Verb: "create", Resource: "pods", Sub: "exec", NS: p.NS, Name: name}})
+				if name, ok := named(r.Names, p.Name); ok && r.In(p.NS) {
+					out = append(out, graph.Edge{From: sa.ID(), To: p.ID(), How: how, Src: r.Via,
+						Why: r.Verb + " " + resource + " from " + r.Via, Fix: []string{away(r.Grant, r.Verb+" "+resource)},
+						Look: r.Verb + " " + resource + " in " + p.NS + " by " + sa.User(),
+						Ask:  k8s.Ask{SA: sa, Verb: r.Verb, Resource: res, Sub: sub, NS: p.NS, Name: name}})
 				}
 			}
 		}

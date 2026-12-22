@@ -1,0 +1,136 @@
+//scan.go  The whole thing from start to end
+// Reads the cluster, draws the map, checks it if you want, and picks what matters. The cli, the reports and the mcp all use this.
+
+package scan
+
+import (
+	"cmp"
+	"errors"
+	"fmt"
+	"slices"
+
+	"github.com/Madis-O/CORVUS/graph"
+	"github.com/Madis-O/CORVUS/hops"
+	"github.com/Madis-O/CORVUS/k8s"
+	"github.com/Madis-O/CORVUS/live"
+)
+
+var ErrNoDoors = errors.New("none of em public")
+
+type Options struct {
+	Dir string // yaml folder
+	Ask string // check the yaml with this cluster
+}
+
+type Chain struct {
+	Door string
+	Path []graph.Edge
+}
+
+// where it starts and the worst place it ends, thats what makes a chain the same chain
+type Goal struct{ From, To string }
+
+func (c Chain) Goal() Goal { return Goal{c.Path[0].From, c.Path[len(c.Path)-1].To} }
+
+// who owns this pod owns all of this
+type Blast struct {
+	From  string
+	Worst string // empty = no crown in there
+	Reach []string
+}
+
+type Result struct {
+	Chains  []Chain // worst first
+	Blasts  []Blast // biggest first
+	Single  []string
+	Plan    []string // when one fix isnt enough
+	Left    int      // chains still open after the plan
+	Tokens  []live.TokenCheck
+	Down    map[string]bool // nil = nobody looked
+	Where   map[string]string
+	Notes   []string // could change your mind about the result
+	Dropped []string // the real cluster said no
+}
+
+func Run(o Options) (*Result, error) {
+	r := &Result{}
+	c, err := k8s.Load(o.Dir)
+	if err != nil {
+		return nil, err
+	}
+	r.Where = c.Where
+	r.Notes = append(r.Notes, c.Notes()...)
+
+	var pods live.PodList
+	if o.Ask != "" {
+		if pods, err = live.Pods(o.Ask); err != nil {
+			return nil, err
+		}
+		// before the map gets built, a token thats still there is still a way in
+		r.Tokens = pods.Tokens(c)
+	}
+
+	doors, err := doors(c)
+	if err != nil {
+		return nil, err
+	}
+	var starts []string
+	for _, d := range doors {
+		starts = append(starts, d.from)
+	}
+	g := hops.Build(c).Around(starts)
+	if o.Ask != "" {
+		checked, no, err := live.Check(o.Ask, g)
+		if err != nil {
+			return nil, err
+		}
+		for _, a := range no {
+			r.Dropped = append(r.Dropped, fmt.Sprintf("yaml says %s, real cluster says no. dropped", a))
+		}
+		g, r.Down = checked, pods.Down(c)
+	}
+	r.fill(g, doors)
+	return r, nil
+}
+
+type door struct{ from, via string }
+
+func doors(c *k8s.Cluster) ([]door, error) {
+	var out []door
+	for _, d := range c.Exposed() {
+		out = append(out, door{d.Pod.ID(), d.Via})
+	}
+	// nothing exposed is not the same as safe, so dont pretend it is
+	if len(out) == 0 {
+		return nil, fmt.Errorf("%d pods but %w, no idea where to start", len(c.Pods), ErrNoDoors)
+	}
+	return out, nil
+}
+
+func (r *Result) fill(g graph.Graph, doors []door) {
+	var starts []string
+	for _, d := range doors {
+		b := Blast{From: d.from, Reach: g.Reach(d.from)}
+		b.Worst = hops.Worst(b.Reach)
+		r.Blasts = append(r.Blasts, b)
+		if b.Worst != "" {
+			r.Chains = append(r.Chains, Chain{Door: d.via, Path: g.Path(d.from, b.Worst)})
+			starts = append(starts, d.from)
+		}
+	}
+	slices.SortStableFunc(r.Blasts, func(a, b Blast) int {
+		return cmp.Or(cmp.Compare(hops.Rank(b.Worst), hops.Rank(a.Worst)), cmp.Compare(len(b.Reach), len(a.Reach)))
+	})
+	// worst first, and then the shortest, thats the easiest one for an attacker
+	slices.SortStableFunc(r.Chains, func(a, b Chain) int {
+		return cmp.Or(cmp.Compare(hops.Rank(b.Goal().To), hops.Rank(a.Goal().To)), cmp.Compare(len(a.Path), len(b.Path)))
+	})
+	if len(starts) == 0 {
+		return
+	}
+	if r.Single = g.Single(starts, hops.Worst); len(r.Single) == 0 {
+		var left []string
+		r.Plan, left = g.Plan(starts, hops.Worst)
+		r.Left = len(left)
+	}
+}

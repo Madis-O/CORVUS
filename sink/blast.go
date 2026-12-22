@@ -1,38 +1,31 @@
 //blast.go  What falls with it
-// Per exposed pod, how far someone gets from there. Biggest first, so you know where to start.
+// Per door, how far someone gets from there. Biggest first, so you know where to start.
 
 package sink
 
 import (
-	"cmp"
 	"fmt"
 	"io"
-	"slices"
 	"strings"
 
+	"github.com/Madis-O/CORVUS/hops"
+	"github.com/Madis-O/CORVUS/scan"
 	"github.com/Madis-O/CORVUS/ui"
 )
 
-type Blast struct {
-	From  string
-	Reach []string
-}
-
-func Blasts(w io.Writer, blasts []Blast, crown string) {
-	size := func(b Blast) int {
-		if slices.Contains(b.Reach, crown) {
-			return 1 << 30 // the crown is everything, nothing beats that
+func Blasts(w io.Writer, blasts []scan.Blast) {
+	fmt.Fprintf(w, "\n%s %s  %s\n", ui.Accent("[BLAST]"), ui.Text("if this falls, what falls with it"), ui.Muted("biggest first"))
+	for i, b := range blasts {
+		if i == most {
+			more(w, len(blasts)-most)
+			break
 		}
-		return len(b.Reach)
-	}
-	slices.SortStableFunc(blasts, func(a, b Blast) int { return cmp.Compare(size(b), size(a)) })
-
-	fmt.Fprintf(w, "\n%s %s  %s\n", ui.Accent("[BLAST]"), ui.Text("if this pod falls, what falls with it"), ui.Muted("biggest first"))
-	for _, b := range blasts {
 		says := ui.Text(some(b.Reach))
 		switch {
-		case slices.Contains(b.Reach, crown):
-			says = ui.Crown("everything, it gets to " + crown)
+		case b.Worst == hops.Crown:
+			says = ui.Crown("everything, it gets to " + hops.Crown)
+		case b.Worst != "":
+			says = ui.Crown("gets to "+ui.Clean(b.Worst)) + ui.Text(fmt.Sprintf(" and %d more", len(b.Reach)-1))
 		case len(b.Reach) == 0:
 			says = ui.Text("only itself, as far as CORVUS knows")
 		}

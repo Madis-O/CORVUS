@@ -15,7 +15,7 @@ import (
 // where k8s puts the token when it mounts one
 const tokenDir = "/var/run/secrets/kubernetes.io/serviceaccount"
 
-type podList struct{ Items []livePod }
+type PodList struct{ Items []livePod }
 
 type livePod struct {
 	Metadata struct {
@@ -42,16 +42,16 @@ type TokenCheck struct {
 	Found, Still bool
 }
 
-func Pods(context string) (podList, error) {
+func Pods(context string) (PodList, error) {
 	out, err := kubectl(context, nil, "get", "pods", "-A", "-o", "json")
 	if err != nil {
-		return podList{}, err
+		return PodList{}, err
 	}
 	return readPods(out)
 }
 
-func readPods(raw []byte) (podList, error) {
-	var live podList
+func readPods(raw []byte) (PodList, error) {
+	var live PodList
 	if err := json.Unmarshal(raw, &live); err != nil {
 		return live, fmt.Errorf("cant read the pod list: %w", err)
 	}
@@ -59,7 +59,7 @@ func readPods(raw []byte) (podList, error) {
 }
 
 // ids of the pods that are not up right now
-func (l podList) Down(c *k8s.Cluster) map[string]bool {
+func (l PodList) Down(c *k8s.Cluster) map[string]bool {
 	out := map[string]bool{}
 	for _, p := range c.Pods {
 		out[p.ID()] = !l.up(p)
@@ -69,7 +69,7 @@ func (l podList) Down(c *k8s.Cluster) map[string]bool {
 
 // a pod keeps its token until it gets replaced, no matter what the yaml says.
 // the ones that still have it get marked Stale in c, so their chain comes back
-func (l podList) Tokens(c *k8s.Cluster) []TokenCheck {
+func (l PodList) Tokens(c *k8s.Cluster) []TokenCheck {
 	var out []TokenCheck
 	for n := range c.Pods {
 		p := &c.Pods[n]
@@ -108,10 +108,10 @@ func (i livePod) hasToken() bool {
 // a deployment called web makes web-abc123, labels make sure its not web-admin-abc123
 func (i livePod) is(p k8s.Pod) bool {
 	m := i.Metadata
-	return m.Namespace == p.NS && (m.Name == p.Name || strings.HasPrefix(m.Name, p.Name+"-")) && hasAll(m.Labels, p.Labels)
+	return m.Namespace == p.NS && (m.Name == p.Name || strings.HasPrefix(m.Name, p.Name+"-")) && k8s.HasAll(m.Labels, p.Labels)
 }
 
-func (l podList) up(p k8s.Pod) bool {
+func (l PodList) up(p k8s.Pod) bool {
 	for _, i := range l.Items {
 		if !i.is(p) {
 			continue
@@ -124,13 +124,4 @@ func (l podList) up(p k8s.Pod) bool {
 		}
 	}
 	return false
-}
-
-func hasAll(got, want map[string]string) bool {
-	for k, v := range want {
-		if x, ok := got[k]; !ok || x != v {
-			return false
-		}
-	}
-	return true
 }

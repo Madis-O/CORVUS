@@ -18,7 +18,7 @@ func exposed(t *testing.T, dir string) []string {
 	}
 	var out []string
 	for _, p := range c.Exposed() {
-		out = append(out, p.ID())
+		out = append(out, p.Pod.ID())
 	}
 	return out
 }

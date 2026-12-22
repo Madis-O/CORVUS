@@ -10,7 +10,6 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
-	"slices"
 
 	"go.yaml.in/yaml/v3"
 )
@@ -21,30 +20,24 @@ type meta struct {
 	Annotations     map[string]string
 }
 
-type container struct {
-	SecurityContext struct {
-		Privileged bool
-	} `yaml:"securityContext"`
-}
-
 type template struct {
 	Metadata meta
-	Spec     struct {
-		SA             string      `yaml:"serviceAccountName"`
-		Automount      *bool       `yaml:"automountServiceAccountToken"`
-		NodeName       string      `yaml:"nodeName"`
-		Containers     []container `yaml:"containers"`
-		InitContainers []container `yaml:"initContainers"`
-	}
+	Spec     podSpec
 }
 
+func newCluster() *Cluster {
+	return &Cluster{Roles: builtin(), Level: map[string]string{}, Where: map[string]string{},
+		automount: map[SA]*bool{}}
+}
+
+// a folder with yaml, or one file
 func Load(dir string) (*Cluster, error) {
-	c := &Cluster{Roles: builtin(), automount: map[SA]*bool{}}
+	c := newCluster()
 	err := filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
 		}
-		if ext := filepath.Ext(path); d.IsDir() || ext != ".yaml" && ext != ".yml" {
+		if ext := filepath.Ext(path); d.IsDir() || path != dir && ext != ".yaml" && ext != ".yml" {
 			return nil
 		}
 		if err := c.readFile(path); err != nil {
@@ -55,10 +48,14 @@ func Load(dir string) (*Cluster, error) {
 	if err != nil {
 		return nil, err
 	}
+	return c, c.finish(dir)
+}
+
+func (c *Cluster) finish(from string) error {
 	if len(c.Pods) == 0 {
-		return nil, fmt.Errorf("no pods in %s, wrong folder?", dir)
+		return fmt.Errorf("no pods in %s, wrong folder?", from)
 	}
-	return c, nil
+	return nil
 }
 
 func (c *Cluster) readFile(path string) error {
@@ -67,7 +64,12 @@ func (c *Cluster) readFile(path string) error {
 		return err
 	}
 	defer f.Close()
-	for dec := yaml.NewDecoder(f); ; {
+	return c.read(f, path)
+}
+
+func (c *Cluster) read(r io.Reader, from string) error {
+	c.file = filepath.ToSlash(from)
+	for dec := yaml.NewDecoder(r); ; {
 		var doc yaml.Node
 		err := dec.Decode(&doc)
 		if errors.Is(err, io.EOF) {
@@ -108,9 +110,9 @@ func (c *Cluster) add(n *yaml.Node) error {
 		if err := n.Decode(&o); err != nil {
 			return err
 		}
-		c.addPod(o.Metadata, o)
+		c.addPod(n, head.Kind, o.Metadata, o)
 
-	case "Deployment", "StatefulSet", "DaemonSet", "ReplicaSet", "Job":
+	case "Deployment", "StatefulSet", "DaemonSet", "ReplicaSet", "ReplicationController", "Job":
 		var o struct {
 			Metadata meta
 			Spec     struct{ Template template }
@@ -118,7 +120,7 @@ func (c *Cluster) add(n *yaml.Node) error {
 		if err := n.Decode(&o); err != nil {
 			return err
 		}
-		c.addPod(o.Metadata, o.Spec.Template)
+		c.addPod(n, head.Kind, o.Metadata, o.Spec.Template)
 
 	case "CronJob":
 		var o struct {
@@ -132,7 +134,7 @@ func (c *Cluster) add(n *yaml.Node) error {
 		if err := n.Decode(&o); err != nil {
 			return err
 		}
-		c.addPod(o.Metadata, o.Spec.Job.Spec.Template)
+		c.addPod(n, head.Kind, o.Metadata, o.Spec.Job.Spec.Template)
 
 	case "ServiceAccount":
 		var o struct {
@@ -142,7 +144,17 @@ func (c *Cluster) add(n *yaml.Node) error {
 		if err := n.Decode(&o); err != nil {
 			return err
 		}
-		c.automount[SA{ns(o.Metadata), o.Metadata.Name}] = o.Automount
+		sa := SA{ns(o.Metadata), o.Metadata.Name}
+		c.automount[sa] = o.Automount
+		c.at(sa.ID(), n)
+
+	case "Namespace":
+		var o struct{ Metadata meta }
+		if err := n.Decode(&o); err != nil {
+			return err
+		}
+		c.Level[o.Metadata.Name] = o.Metadata.Labels["pod-security.kubernetes.io/enforce"]
+		c.at("ns/"+o.Metadata.Name, n)
 
 	case "Secret":
 		// only who its for, the secret itself never gets read into CORVUS
@@ -154,8 +166,10 @@ func (c *Cluster) add(n *yaml.Node) error {
 			return err
 		}
 		if o.Type == "kubernetes.io/service-account-token" {
-			who := o.Metadata.Annotations["kubernetes.io/service-account.name"]
-			c.Tokens = append(c.Tokens, TokenSecret{o.Metadata.Name, SA{ns(o.Metadata), who}})
+			who := o.Metadata.Annotations[tokenOf]
+			t := TokenSecret{o.Metadata.Name, SA{ns(o.Metadata), who}}
+			c.Tokens = append(c.Tokens, t)
+			c.at(t.ID(), n)
 		}
 
 	case "Service":
@@ -185,13 +199,14 @@ func (c *Cluster) add(n *yaml.Node) error {
 		if err := n.Decode(&o); err != nil {
 			return err
 		}
-		i := Ingress{NS: ns(o.Metadata), Services: []string{o.Spec.Default.Service.Name}}
+		home := ns(o.Metadata) + "/" // an ingress can only point at its own namespace
+		i := Route{ID: "ingress/" + home + o.Metadata.Name, Services: []string{home + o.Spec.Default.Service.Name}}
 		for _, r := range o.Spec.Rules {
 			for _, p := range r.HTTP.Paths {
-				i.Services = append(i.Services, p.Backend.Service.Name)
+				i.Services = append(i.Services, home+p.Backend.Service.Name)
 			}
 		}
-		c.Ingress = append(c.Ingress, i)
+		c.Routes = append(c.Routes, i)
 
 	case "Role", "ClusterRole":
 		var o struct {
@@ -229,23 +244,28 @@ func (c *Cluster) add(n *yaml.Node) error {
 			}
 		}
 		c.Bindings = append(c.Bindings, b)
+		c.at(b.String(), n)
 	}
 	return nil
 }
 
-func (c *Cluster) addPod(m meta, t template) {
-	sa := t.Spec.SA
-	if sa == "" {
-		sa = "default"
+func (c *Cluster) addPod(n *yaml.Node, kind string, m meta, t template) {
+	s := t.Spec
+	p := Pod{Kind: kind, NS: ns(m), Name: m.Name, SA: SA{ns(m), s.account()},
+		Labels: t.Metadata.Labels, Automount: s.Automount}
+	if s.NodeName != "" {
+		p.Nodes = []string{s.NodeName}
 	}
-	isPriv := func(x container) bool { return x.SecurityContext.Privileged }
-	priv := slices.ContainsFunc(t.Spec.Containers, isPriv) || slices.ContainsFunc(t.Spec.InitContainers, isPriv)
-	c.Pods = append(c.Pods, Pod{
-		NS: ns(m), Name: m.Name, SA: SA{ns(m), sa},
-		Labels: t.Metadata.Labels, Automount: t.Spec.Automount,
-		Privileged: priv, Node: t.Spec.NodeName,
-	})
+	p.Holes = s.holes(p.ID())
+	c.Pods = append(c.Pods, p)
+	c.at(p.ID(), n)
 }
+
+func (c *Cluster) at(id string, n *yaml.Node) {
+	c.Where[id] = fmt.Sprintf("%s:%d", c.file, n.Line)
+}
+
+const tokenOf = "kubernetes.io/service-account.name"
 
 func ns(m meta) string {
 	if m.Namespace == "" {

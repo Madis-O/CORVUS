@@ -1,5 +1,5 @@
-//blast_test.go  Biggest one on top
-// The crown beats any number of small stuff.
+//blast_test.go  Says how bad it is
+// Everything, something big, a bit, or just itself.
 
 package sink
 
@@ -7,23 +7,21 @@ import (
 	"bytes"
 	"strings"
 	"testing"
+
+	"github.com/Madis-O/CORVUS/scan"
 )
 
 func TestBlasts(t *testing.T) {
-	var b bytes.Buffer
-	Blasts(&b, []Blast{
-		{From: "alone"},
-		{From: "wide", Reach: []string{"1", "2", "3", "4", "5", "6", "7"}},
-		{From: "boss", Reach: []string{"crown"}},
-	}, "crown")
-	got := b.String()
-	boss, wide, alone := strings.Index(got, "boss"), strings.Index(got, "wide"), strings.Index(got, "alone")
-	if boss < 0 || boss > wide || wide > alone {
-		t.Errorf("want boss, wide, alone, got %q", got)
-	}
-	for _, want := range []string{"everything", "4, 5 and 2 more", "only itself"} {
-		if !strings.Contains(got, want) {
-			t.Errorf("missing %q in %q", want, got)
+	for want, b := range map[string]scan.Blast{
+		"everything":          {From: "x", Worst: "cluster-admin", Reach: []string{"cluster-admin"}},
+		"node/any and 1 more": {From: "x", Worst: "node/any", Reach: []string{"a", "node/any"}},
+		"4, 5 and 2 more":     {From: "x", Reach: []string{"1", "2", "3", "4", "5", "6", "7"}},
+		"only itself":         {From: "x"},
+	} {
+		var w bytes.Buffer
+		Blasts(&w, []scan.Blast{b})
+		if !strings.Contains(w.String(), want) {
+			t.Errorf("want %q, got %q", want, w.String())
 		}
 	}
 }

@@ -7,14 +7,14 @@ import (
 	"fmt"
 	"io"
 
-	"github.com/Madis-O/CORVUS/graph"
+	"github.com/Madis-O/CORVUS/scan"
 	"github.com/Madis-O/CORVUS/ui"
 )
 
-func Revoke(w io.Writer, chains [][]graph.Edge) {
+func Revoke(w io.Writer, chains []scan.Chain) {
 	seen := map[string]bool{}
-	for _, path := range chains {
-		for _, e := range path {
+	for _, c := range chains {
+		for _, e := range c.Path {
 			if len(e.Revoke) == 0 || seen[e.Revoke[0]] {
 				continue
 			}

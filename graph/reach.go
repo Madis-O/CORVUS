@@ -3,8 +3,7 @@
 
 package graph
 
-import "slices"
-
+// closest first
 func (g Graph) Reach(from string) []string {
 	seen := map[string]bool{from: true}
 	var out []string
@@ -17,6 +16,18 @@ func (g Graph) Reach(from string) []string {
 			}
 		}
 	}
-	slices.Sort(out)
+	return out
+}
+
+// only the part of the map you can get to, no point in asking about the rest
+func (g Graph) Around(starts []string) Graph {
+	out := Graph{}
+	for _, s := range starts {
+		for _, at := range append(g.Reach(s), s) {
+			if edges := g[at]; len(edges) > 0 {
+				out[at] = edges
+			}
+		}
+	}
 	return out
 }

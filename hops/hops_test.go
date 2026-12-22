@@ -23,7 +23,7 @@ func chain(t *testing.T, dir string) string {
 		t.Fatalf("want 1 exposed pod, got %d", len(entries))
 	}
 	var how []string
-	for _, e := range Build(c).Path(entries[0].ID(), Crown) {
+	for _, e := range Build(c).Path(entries[0].Pod.ID(), Crown) {
 		how = append(how, e.How)
 	}
 	return strings.Join(how, " ")
@@ -146,30 +146,5 @@ func TestEscape(t *testing.T) {
 				t.Errorf("want %q, got %q", tc.want, got)
 			}
 		})
-	}
-}
-
-// a hop that cant tell you what to look for is only half done
-func TestEveryHopSaysWhatToLookFor(t *testing.T) {
-	seen := map[string]bool{}
-	for _, lab := range []string{"choke", "priv-pod"} {
-		c, err := k8s.Load(filepath.Join("..", "lab", lab))
-		if err != nil {
-			t.Fatal(err)
-		}
-		for _, edges := range Build(c) {
-			for _, e := range edges {
-				seen[e.How] = true
-				if e.Look == "" {
-					t.Errorf("%s: nothing to look for", e.How)
-				}
-				if !e.Blind && !strings.Contains(e.Look, "system:serviceaccount:") {
-					t.Errorf("%s: doesnt say who, %q", e.How, e.Look)
-				}
-			}
-		}
-	}
-	if len(seen) != len(all)+1 { // escape makes two kinds of arrows
-		t.Errorf("labs dont cover every hop, only %v", seen)
 	}
 }

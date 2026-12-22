@@ -11,7 +11,7 @@ import (
 func TestReach(t *testing.T) {
 	g := Graph{}
 	g.Add(Edge{From: "a", To: "b"}, Edge{From: "a", To: "side"}, Edge{From: "b", To: "c"}, Edge{From: "c", To: "a"}, Edge{From: "x", To: "y"})
-	if got := g.Reach("a"); !slices.Equal(got, []string{"b", "c", "side"}) {
+	if got := g.Reach("a"); !slices.Equal(got, []string{"b", "side", "c"}) {
 		t.Errorf("got %v", got)
 	}
 	if got := g.Reach("y"); len(got) != 0 {
