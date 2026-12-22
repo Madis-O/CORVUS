@@ -23,8 +23,21 @@ func TestFetchLatest(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if info.SHA != "abcdef1" || info.Message != "new hop: something cool" {
+	if info.SHA != "abcdef1" || info.FullSHA != "abcdef1234567890" || info.Message != "new hop: something cool" {
 		t.Errorf("got %+v", info)
+	}
+}
+
+func TestResolveTargetExe(t *testing.T) {
+	repo := filepath.Join(t.TempDir(), "CORVUS")
+	tmpExe := filepath.Join(os.TempDir(), "go-build123", "b001", "exe", "CORVUS.exe")
+	got := resolveTargetExe(tmpExe, repo)
+	if filepath.Dir(got) != repo {
+		t.Errorf("expected target inside repo %q, got %q", repo, got)
+	}
+	realExe := filepath.Join(repo, "corvus.exe")
+	if got := resolveTargetExe(realExe, repo); got != realExe {
+		t.Errorf("expected %q unchanged, got %q", realExe, got)
 	}
 }
 

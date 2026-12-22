@@ -176,30 +176,47 @@ func writePatch(o options, dir string) {
 	}
 }
 
-func runUpdate(checkOnly bool) bool {
-	if checkOnly {
-		ui.Busy("checking GitHub for updates ...")
-	} else {
-		ui.Busy("updating CORVUS from GitHub ...")
-	}
-	res, err := update.Run(version, checkOnly)
+func runUpdate(checkOnly bool) {
+	res, err := update.Run(version, checkOnly, func(msg string) {
+		ui.Busy("%s", msg)
+	})
 	ui.ClearBusy()
 	if err != nil {
 		log.Fatal(err)
 	}
-	switch {
-	case res.UpToDate:
-		fmt.Println(ui.Fix("up to date") + " " + ui.Muted("("+res.RemoteSHA+")"))
-	case checkOnly:
-		cur := res.LocalSHA
-		if cur == "" {
-			cur = version
-		}
-		fmt.Printf("%s %s -> %s  %s\n", ui.Maybe("update available:"), ui.Muted(cur), ui.Accent(res.RemoteSHA), ui.Text(ui.Clean(res.Message)))
-		fmt.Println(ui.Muted("run `corvus update` to install it"))
-	case res.Updated:
-		fmt.Printf("%s updated to %s (%s)  %s\n", ui.Fix("[OK]"), ui.Accent(res.RemoteSHA), res.Method, ui.Muted(ui.Clean(res.Message)))
-		return true
+	cur := res.LocalSHA
+	if cur == "" {
+		cur = version
 	}
-	return false
+	if checkOnly {
+		state := ui.Maybe("update available")
+		if res.Ahead {
+			state = ui.Fix("ahead of origin/main")
+		} else if res.UpToDate {
+			state = ui.Fix("up to date")
+		}
+		fmt.Printf("%s %s | latest main: %s (%s)\n", ui.Accent("CORVUS"), ui.Muted(cur), ui.Text(res.RemoteSHA), state)
+		if res.Message != "" {
+			fmt.Printf("  %s %s\n", ui.Muted("latest commit:"), ui.Text(ui.Clean(res.Message)))
+		}
+		if !res.UpToDate {
+			fmt.Println("  " + ui.Muted("run `corvus update` to install it"))
+		}
+		return
+	}
+	switch {
+	case res.Ahead:
+		fmt.Printf("CORVUS is ahead of origin/main (%s, remote %s).\n", ui.Accent(cur), ui.Muted(res.RemoteSHA))
+	case !res.Updated:
+		sha := res.RemoteSHA
+		if sha == "" {
+			sha = cur
+		}
+		fmt.Printf("CORVUS is already up to date (%s).\n", ui.Fix(sha))
+	default:
+		fmt.Printf("%s CORVUS (%s): %s -> %s\n", ui.Fix("Updated"), res.Method, ui.Muted(cur), ui.Accent(res.RemoteSHA))
+		if res.Message != "" {
+			fmt.Printf("  %s\n", ui.Muted(ui.Clean(res.Message)))
+		}
+	}
 }

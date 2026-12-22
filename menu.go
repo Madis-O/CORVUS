@@ -35,10 +35,8 @@ func menu() (o options, err error) {
 			continue
 		}
 		if pick == "update" {
-			if runUpdate(false) {
-				return o, nil
-			}
-			continue
+			runUpdate(false)
+			return o, nil
 		}
 		context := ""
 		if pick != "scan" {

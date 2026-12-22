@@ -92,6 +92,9 @@ func main() {
 	if len(words) > 0 {
 		cmd, words = words[0], words[1:]
 	}
+	if *checkOnly && cmd != "update" {
+		usage("--check is for: corvus update --check")
+	}
 	switch {
 	case cmd == "run" && len(words) == 1 && o.Live == "":
 		o.Dir = words[0]

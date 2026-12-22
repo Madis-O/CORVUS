@@ -29,21 +29,24 @@ func Status(parts ...string) bool {
 }
 
 var (
-	busy   bool
-	busyAt time.Time
+	busy    bool
+	busyAt  time.Time
+	busyMsg string
 )
 
 // CORVUS ][ reading ... overwrites itself, a few times a second is plenty
 func Busy(format string, args ...any) {
-	if time.Since(busyAt) < 200*time.Millisecond {
+	msg := fmt.Sprintf(format, args...)
+	if msg == busyMsg && time.Since(busyAt) < 200*time.Millisecond {
 		return
 	}
 	busyAt = time.Now()
+	busyMsg = msg
 	if !ansi(os.Stderr) {
 		return
 	}
 	busy = true
-	fmt.Fprintf(os.Stderr, "\r\033[KCORVUS ][ "+format, args...)
+	fmt.Fprintf(os.Stderr, "\r\033[KCORVUS ][ %s", msg)
 }
 
 // so an error doesnt land behind the busy line
@@ -59,5 +62,6 @@ func ClearBusy() {
 	if busy {
 		fmt.Fprint(os.Stderr, "\r\033[K")
 		busy = false
+		busyMsg = ""
 	}
 }

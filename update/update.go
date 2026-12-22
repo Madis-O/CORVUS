@@ -29,6 +29,7 @@ const (
 
 type RemoteInfo struct {
 	SHA     string
+	FullSHA string
 	Message string
 }
 
@@ -37,6 +38,7 @@ type Result struct {
 	RemoteSHA string
 	Message   string
 	UpToDate  bool
+	Ahead     bool
 	Checked   bool
 	Updated   bool
 	Method    string // "git" or "archive"
@@ -94,17 +96,23 @@ func fetchLatestFrom(url, version string) (RemoteInfo, error) {
 	if err := json.NewDecoder(resp.Body).Decode(&payload); err != nil {
 		return RemoteInfo{}, fmt.Errorf("could not read GitHub response: %w", err)
 	}
-	sha := payload.SHA
+	fullSHA := strings.TrimSpace(payload.SHA)
+	sha := fullSHA
 	if len(sha) > 7 {
 		sha = sha[:7]
 	}
 	msg, _, _ := strings.Cut(strings.TrimSpace(payload.Commit.Message), "\n")
-	return RemoteInfo{SHA: sha, Message: strings.TrimSpace(msg)}, nil
+	return RemoteInfo{SHA: sha, FullSHA: fullSHA, Message: strings.TrimSpace(msg)}, nil
 }
 
 // Run checks for updates, and unless checkOnly is true, pulls and rebuilds CORVUS cleanly.
-func Run(version string, checkOnly bool) (Result, error) {
+func Run(version string, checkOnly bool, onStatus func(string)) (Result, error) {
 	CleanupOld()
+	emit := func(msg string) {
+		if onStatus != nil {
+			onStatus(msg)
+		}
+	}
 
 	exe, err := os.Executable()
 	if err != nil {
@@ -115,18 +123,23 @@ func Run(version string, checkOnly bool) (Result, error) {
 	}
 
 	repoRoot := findGitRoot(filepath.Dir(exe))
+	targetExe := resolveTargetExe(exe, repoRoot)
 	localSHA := localVersionSHA(repoRoot, version)
 
+	emit("checking GitHub for latest version ...")
 	remote, err := FetchLatest(version)
 	if err != nil {
 		return Result{}, err
 	}
+	same := localSHA != "" && remote.SHA != "" && strings.EqualFold(localSHA, remote.SHA)
+	ahead := !same && repoRoot != "" && remote.FullSHA != "" && isAheadOf(repoRoot, remote.FullSHA)
 	res := Result{
 		LocalSHA:  localSHA,
 		RemoteSHA: remote.SHA,
 		Message:   remote.Message,
 		Checked:   checkOnly,
-		UpToDate:  localSHA != "" && remote.SHA != "" && strings.EqualFold(localSHA, remote.SHA),
+		Ahead:     ahead,
+		UpToDate:  same || ahead,
 	}
 	if checkOnly || res.UpToDate {
 		return res, nil
@@ -137,22 +150,49 @@ func Run(version string, checkOnly bool) (Result, error) {
 	}
 
 	if repoRoot != "" {
-		if err := updateFromGit(repoRoot, exe, remote.SHA); err != nil {
+		before, after, changed, err := updateFromGit(repoRoot, targetExe, emit)
+		if err != nil {
 			return res, err
 		}
-		res.Updated = true
+		if before != "" {
+			res.LocalSHA = before
+		}
+		if after != "" {
+			res.RemoteSHA = after
+		}
 		res.Method = "git"
-		writeMarkerSHA(remote.SHA)
+		if !changed {
+			res.UpToDate = true
+			return res, nil
+		}
+		res.Updated = true
+		writeMarkerSHA(after)
 		return res, nil
 	}
 
-	if err := updateFromArchive(exe, remote.SHA, version); err != nil {
+	if err := updateFromArchive(targetExe, remote.SHA, version, emit); err != nil {
 		return res, err
 	}
 	res.Updated = true
 	res.Method = "archive"
 	writeMarkerSHA(remote.SHA)
 	return res, nil
+}
+
+func resolveTargetExe(exe, repoRoot string) string {
+	if repoRoot == "" {
+		return exe
+	}
+	low := strings.ToLower(filepath.Clean(exe))
+	tmp := strings.ToLower(filepath.Clean(os.TempDir()))
+	if strings.HasPrefix(low, tmp+string(os.PathSeparator)) || strings.Contains(low, "go-build") {
+		name := "corvus"
+		if runtime.GOOS == "windows" {
+			name = "corvus.exe"
+		}
+		return filepath.Join(repoRoot, name)
+	}
+	return exe
 }
 
 func findGitRoot(startDir string) string {
@@ -170,13 +210,24 @@ func findGitRoot(startDir string) string {
 	return ""
 }
 
+func localGitHEAD(repoRoot string) string {
+	if repoRoot == "" {
+		return ""
+	}
+	out, err := exec.Command("git", "-C", repoRoot, "rev-parse", "--short=7", "HEAD").Output()
+	if err != nil {
+		return ""
+	}
+	return strings.TrimSpace(string(out))
+}
+
+func isAheadOf(repoRoot, remoteFullSHA string) bool {
+	return exec.Command("git", "-C", repoRoot, "merge-base", "--is-ancestor", remoteFullSHA, "HEAD").Run() == nil
+}
+
 func localVersionSHA(repoRoot, version string) string {
-	if repoRoot != "" {
-		if out, err := exec.Command("git", "-C", repoRoot, "rev-parse", "--short", "HEAD").Output(); err == nil {
-			if s := strings.TrimSpace(string(out)); s != "" {
-				return s
-			}
-		}
+	if s := localGitHEAD(repoRoot); s != "" {
+		return s
 	}
 	if s := readMarkerSHA(); s != "" {
 		return s
@@ -187,30 +238,41 @@ func localVersionSHA(repoRoot, version string) string {
 	return ""
 }
 
-func updateFromGit(repoRoot, targetExe, sha string) error {
+func updateFromGit(repoRoot, targetExe string, emit func(string)) (before, after string, changed bool, err error) {
 	// Never clobber local uncommitted changes
 	status, err := exec.Command("git", "-C", repoRoot, "status", "--porcelain").Output()
 	if err != nil {
-		return fmt.Errorf("git status failed: %w", err)
+		return "", "", false, fmt.Errorf("git status failed: %w", err)
 	}
 	if strings.TrimSpace(string(status)) != "" {
-		return errors.New("working tree has uncommitted changes; commit or stash them before running corvus update")
+		return "", "", false, errors.New("working tree has uncommitted changes; commit or stash them before running corvus update")
 	}
 
+	before = localGitHEAD(repoRoot)
+	emit("pulling latest commits ...")
 	pull := exec.Command("git", "-C", repoRoot, "pull", "--ff-only")
 	if out, err := pull.CombinedOutput(); err != nil {
-		return fmt.Errorf("git pull failed: %s", strings.TrimSpace(string(out)))
+		return before, "", false, fmt.Errorf("git pull failed: %s", strings.TrimSpace(string(out)))
 	}
-	return buildAndSwap(repoRoot, targetExe, sha)
+	after = localGitHEAD(repoRoot)
+	if before != "" && after == before {
+		return before, after, false, nil
+	}
+	emit("building CORVUS (" + after + ") ...")
+	if err := buildAndSwap(repoRoot, targetExe, after); err != nil {
+		return before, after, false, err
+	}
+	return before, after, true, nil
 }
 
-func updateFromArchive(targetExe, sha, version string) error {
+func updateFromArchive(targetExe, sha, version string, emit func(string)) error {
 	tmpDir, err := os.MkdirTemp("", "corvus-update-*")
 	if err != nil {
 		return err
 	}
 	defer os.RemoveAll(tmpDir)
 
+	emit("downloading CORVUS (" + sha + ") ...")
 	zipPath := filepath.Join(tmpDir, "corvus.zip")
 	if err := downloadArchive(zipPath, version); err != nil {
 		return err
@@ -219,6 +281,7 @@ func updateFromArchive(targetExe, sha, version string) error {
 	if err != nil {
 		return err
 	}
+	emit("building CORVUS (" + sha + ") ...")
 	return buildAndSwap(srcDir, targetExe, sha)
 }
 
