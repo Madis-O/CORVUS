@@ -7,6 +7,7 @@ var Mitre = map[string]string{
 	"token":     "T1528",
 	"exec":      "T1609",
 	"ephemeral": "T1609",
+	"podpatch":  "T1610",
 	"runpod":    "T1610",
 	"workload":  "T1610",
 	"privpod":   "T1611",
