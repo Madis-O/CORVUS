@@ -1,0 +1,59 @@
+# CORVUS
+
+My own attack path prover for Kubernetes, written in Go. You hand it your cluster yaml, it looks for ways an attacker could hop from a public pod all the way to cluster-admin. Still super early so bear with me !!
+
+Scanners love dumping 400 warnings on you and most of em go nowhere. I do SOC work, I've seen enough of that lol. So the plan is that CORVUS doesn't just say a chain exists, it runs the whole thing on a throwaway copy of your cluster and checks if anything would've caught it. Same deal as [HEPHAESTUS](https://github.com/Madis-O/HEPHAESTUS) (my CAD engine): don't trust the math until it's checked against the real thing.
+
+## What it does right now
+
+Reads a folder of k8s yaml, builds a graph of who can get to what, and prints the shortest way in per exposed pod.
+
+- `token`: own a pod -> own its service account
+- `exec`: allowed to exec -> shell in someone else's pod
+- `runpod`: allowed to create pods -> become any account in that namespace
+- `admin`: everything on everything, whatever the role is called
+
+```
+[MAYBE] chain #1: pod/web/public-api -> cluster-admin (4 hops)
+  hop 1  token   pod/web/public-api -> sa/web/public-api
+         why     token is mounted in the pod
+  hop 2  exec    sa/web/public-api -> pod/ci/runner
+         why     pods/exec from rolebinding/ci/api-debug
+  hop 3  token   pod/ci/runner -> sa/ci/runner
+         why     token is mounted in the pod
+  hop 4  admin   sa/ci/runner -> cluster-admin
+         why     * on * from clusterrolebinding/runner-admin
+```
+
+It says `MAYBE` because nothing gets proven yet, it only reads yaml. And no chain doesn't mean you're safe, it knows 4 tricks so far. No ingress, no secrets, no container escapes and no AWS yet.
+
+## Where it's going
+
+1. **find** the chains (this part, started)
+2. **prove** them on a throwaway k3s on Monolith (my homelab), so `MAYBE` turns into `PROVEN` or gets thrown out
+3. **watch** with eBPF and the k8s audit log while it hacks itself, and show which hops nobody would've seen
+4. **fix**: tell you the smallest change that kills the chain, then run it again to be sure
+
+## Run it
+
+Needs Go 1.27+.
+
+```
+go build -o corvus .
+./corvus run lab/ci-leak       # broken on purpose, finds the chain
+./corvus run lab/ci-locked     # same thing minus one line, stays quiet
+```
+
+Helm or kustomize? Render it to plain yaml first. Don't deploy `lab/ci-leak` anywhere you care about.
+
+## Layout
+
+- `k8s/` reads the yaml and works out who can do what
+- `hops/` the attacker tricks, one file each
+- `graph/` the graph and the path finding
+- `sink/` what you see on screen
+- `lab/` small broken clusters to test on
+
+<a href="https://nullsec.nl">
+  <img src="https://nullsec.nl/88x31.gif?v=1" alt="NullSec" width="88" height="31">
+</a>
