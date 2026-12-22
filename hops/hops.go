@@ -13,7 +13,7 @@ import (
 
 var all = []func(*k8s.Cluster) []graph.Edge{
 	admin, token, exec, ephemeral, podPatch, runPod, privPod, secret, plant, tokenReq,
-	impersonate, escape, node,
+	impersonate, bind, escape, node,
 }
 
 func Build(c *k8s.Cluster) graph.Graph {
@@ -27,6 +27,8 @@ func Build(c *k8s.Cluster) graph.Graph {
 	}
 	return g
 }
+
+const rbac = "rbac.authorization.k8s.io"
 
 type right struct {
 	k8s.Grant

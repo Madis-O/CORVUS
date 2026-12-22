@@ -125,6 +125,9 @@ func (c *Cluster) BoundTo(sa SA) []Binding {
 	return out
 }
 
+// is this role everything on everything
+func (c *Cluster) AllOn(role string) bool { return slices.ContainsFunc(c.Roles[role], Rule.all) }
+
 func (g Grant) In(ns string) bool { return g.NS == "" || g.NS == ns }
 
 func (g Grant) Covers(name string) bool { return len(g.Names) == 0 || slices.Contains(g.Names, name) }

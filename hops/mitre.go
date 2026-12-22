@@ -15,6 +15,7 @@ var Mitre = map[string]string{
 	"plant":       "T1528",
 	"tokenreq":    "T1528",
 	"impersonate": "T1078",
+	"bind":        "T1098.006",
 	"escape":      "T1611",
 	"node":        "T1528",
 	"admin":       "T1078",
