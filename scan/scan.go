@@ -18,7 +18,7 @@ import (
 var ErrNoDoors = errors.New("none of em public")
 
 type Options struct {
-	Dir   string // yaml folder
+	Dir   string // yaml folder or a snapshot
 	Ask   string // check the yaml with this cluster
 	Live  string // skip the yaml, read this cluster
 	From  string // pretend someone already owns this

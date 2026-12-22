@@ -5,8 +5,9 @@ package main
 
 const help = `usage: corvus [command] [flags]
 
-  run <folder>              find the ways in, in a folder of k8s yaml
+  run <folder>              find the ways in, in a folder of k8s yaml or a snapshot
   run --live <context>      same, but straight from a real cluster, only reads
+  snapshot <context> <file> save what CORVUS sees of a cluster, to scan it later or somewhere else
 
 flags:
   --ask <context>     check the yaml with a real cluster, only asks, changes nothing

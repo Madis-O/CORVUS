@@ -87,6 +87,8 @@ func main() {
 		run(o)
 	case cmd == "run" && len(words) == 0 && o.Live != "":
 		run(o)
+	case cmd == "snapshot" && len(words) == 2:
+		snapshot(words[0], words[1])
 	case cmd == "" && flags == 0 && ui.Interactive():
 		ui.Banner(version, "find · ask · fix  |  "+shortDir("."))
 		pick, err := menu()

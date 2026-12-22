@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/Madis-O/CORVUS/live"
 	"github.com/Madis-O/CORVUS/report"
 	"github.com/Madis-O/CORVUS/scan"
 	"github.com/Madis-O/CORVUS/sink"
@@ -65,4 +66,19 @@ func say(r *scan.Result) {
 	for _, d := range r.Dropped {
 		log.Print(ui.Clean(d))
 	}
+}
+
+func snapshot(context, path string) {
+	ui.Busy("reading %s ...", ui.Clean(context))
+	raw, notes, err := live.Read(context)
+	ui.ClearBusy()
+	if err != nil {
+		log.Fatal(err)
+	}
+	say(&scan.Result{Notes: notes})
+	// its a map of how to break in, so nobody else on this machine needs it
+	if err := os.WriteFile(path, raw, 0o600); err != nil {
+		log.Fatal(err)
+	}
+	fmt.Println("wrote", ui.Clean(path)+", no secrets in there but its still a map of your cluster. dont commit it")
 }
