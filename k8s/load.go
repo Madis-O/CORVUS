@@ -146,6 +146,28 @@ func (c *Cluster) add(n *yaml.Node) error {
 		}
 		c.Services = append(c.Services, Service{ns(o.Metadata), o.Metadata.Name, o.Spec.Type, o.Spec.Selector})
 
+	case "Ingress":
+		type backend struct{ Service struct{ Name string } }
+		var o struct {
+			Metadata meta
+			Spec     struct {
+				Default backend `yaml:"defaultBackend"`
+				Rules   []struct {
+					HTTP struct{ Paths []struct{ Backend backend } }
+				}
+			}
+		}
+		if err := n.Decode(&o); err != nil {
+			return err
+		}
+		i := Ingress{NS: ns(o.Metadata), Services: []string{o.Spec.Default.Service.Name}}
+		for _, r := range o.Spec.Rules {
+			for _, p := range r.HTTP.Paths {
+				i.Services = append(i.Services, p.Backend.Service.Name)
+			}
+		}
+		c.Ingress = append(c.Ingress, i)
+
 	case "Role", "ClusterRole":
 		var o struct {
 			Metadata meta

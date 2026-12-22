@@ -11,6 +11,7 @@ import (
 type Cluster struct {
 	Pods     []Pod
 	Services []Service
+	Ingress  []Ingress
 	Roles    map[string][]Rule // "ns/name", cluster roles are "/name"
 	Bindings []Binding
 
@@ -47,12 +48,24 @@ func (s Service) picks(p Pod) bool {
 	return true
 }
 
-// pods the outside can reach. no ingress yet
+type Ingress struct {
+	NS       string
+	Services []string // names it sends traffic to, always in its own namespace
+}
+
+func (c *Cluster) public(s Service) bool {
+	return s.Type == "NodePort" || s.Type == "LoadBalancer" ||
+		slices.ContainsFunc(c.Ingress, func(i Ingress) bool {
+			return i.NS == s.NS && slices.Contains(i.Services, s.Name)
+		})
+}
+
+// pods the outside can reach
 func (c *Cluster) Exposed() []Pod {
 	var out []Pod
 	for _, p := range c.Pods {
 		if slices.ContainsFunc(c.Services, func(s Service) bool {
-			return (s.Type == "NodePort" || s.Type == "LoadBalancer") && s.picks(p)
+			return c.public(s) && s.picks(p)
 		}) {
 			out = append(out, p)
 		}

@@ -31,7 +31,7 @@ func main() {
 	// nothing exposed is not the same as safe, so dont pretend it is
 	entries := c.Exposed()
 	if len(entries) == 0 {
-		log.Fatalf("%d pods but none behind a NodePort or LoadBalancer, no idea where to start", len(c.Pods))
+		log.Fatalf("%d pods but none behind a NodePort, LoadBalancer or Ingress, no idea where to start", len(c.Pods))
 	}
 
 	g := hops.Build(c)
