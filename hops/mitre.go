@@ -19,6 +19,7 @@ var Mitre = map[string]string{
 	"escalate":    "T1098.006",
 	"csr":         "T1649",
 	"webhook":     "T1610",
+	"nodeproxy":   "T1609",
 	"escape":      "T1611",
 	"node":        "T1528",
 	"admin":       "T1078",
