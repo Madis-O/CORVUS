@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CORVUS report</title>
+<style>
+:root { --bg:#fbfafc; --card:#fff; --line:#ddd8e6; --text:#1d1826; --muted:#625a70; --accent:#6b3fc4; --bad:#b3261e; --blind:#9a4b00; --fix:#1c6b38 }
+@media (prefers-color-scheme: dark) { :root { --bg:#121016; --card:#1b1822; --line:#352f42; --text:#ece8f4; --muted:#a79fb8; --accent:#b79bff; --bad:#ff8a80; --blind:#ffb86b; --fix:#7ddc9a } }
+* { box-sizing:border-box }
+body { margin:0; background:var(--bg); color:var(--text); font:15px/1.5 system-ui,sans-serif }
+main { max-width:1100px; margin:0 auto; padding:24px 16px 64px }
+h1 { color:var(--accent); letter-spacing:.12em; margin:0 }
+h2 { margin:36px 0 10px; font-size:1.1rem }
+code, .id { font-family:ui-monospace,Consolas,monospace; font-size:.9em; overflow-wrap:anywhere }
+.muted { color:var(--muted) } .bad { color:var(--bad) } .blind { color:var(--blind) } .fix { color:var(--fix) }
+.chain, .box { background:var(--card); border:1px solid var(--line); border-radius:8px; padding:12px 16px; margin:12px 0 }
+summary { cursor:pointer; font-weight:600 }
+.road { display:flex; flex-wrap:wrap; align-items:center; gap:6px; margin:12px 0 }
+.dot { border:1px solid var(--line); border-radius:6px; padding:3px 8px }
+.dot.end { border-color:var(--bad); color:var(--bad); font-weight:600 }
+.how { color:var(--accent); font-weight:600; font-size:.85em }
+ol { padding-left:20px } li { margin:8px 0 }
+.scroll { overflow-x:auto } table { border-collapse:collapse; width:100% } td, th { text-align:left; padding:6px 10px 6px 0; border-bottom:1px solid var(--line); vertical-align:top }
+</style>
+</head>
+<body><main>
+<h1>CORVUS</h1>
+<p>{{.Doors}} doors, {{len .Chains}} chains. Everything here is a MAYBE, nothing got attacked.{{if not .Chains}} No chain doesnt mean youre safe, just nothing CORVUS knows.{{end}}</p>
+{{if .Chains}}<h2>Fix</h2><div class="box">
+{{if .Fix.PickOne}}<p>Pick one, any of these closes everything:</p><ul>{{range .Fix.PickOne}}<li class="fix">{{.}}</li>{{end}}</ul>{{end}}
+{{if .Fix.DoAll}}<p>One isnt enough, do all of these:</p><ul>{{range .Fix.DoAll}}<li class="fix">{{.}}</li>{{end}}</ul>{{end}}
+<p class="muted">{{.Fix.Left}} of {{len .Chains}} chains left after it.</p></div>{{end}}
+{{if .Chains}}<h2>Chains</h2>{{end}}
+{{range $i, $c := .Chains}}<details class="chain"{{if lt $i 5}} open{{end}}>
+<summary>#{{inc $i}} <span class="id">{{.From}}</span> &rarr; <span class="id {{if bad .To}}bad{{else}}blind{{end}}">{{.To}}</span></summary>
+<p class="muted">Gets in through {{.Door}}</p>
+<div class="road">{{range .Hops}}<span class="dot id">{{.From}}</span><span class="how">{{.Trick}} &rarr;</span>{{end}}<span class="dot end id">{{.To}}</span></div>
+<ol>{{range .Hops}}<li><b>{{.Trick}}</b> <span class="muted">{{.Attack}}</span> {{.Why}}{{if .Checked}} <span class="muted">(real cluster says yes)</span>{{end}}{{if .At}} <code class="muted">{{.At}}</code>{{end}}<br>
+{{if .Blind}}<span class="blind">blind spot</span> not in the audit log. {{else}}<span class="how">look for</span> {{end}}{{.Look}}
+{{if .Revoke}}<ul>{{range .Revoke}}<li>{{.}}</li>{{end}}</ul>{{end}}</li>{{end}}</ol>
+</details>{{end}}
+<h2>Blast radius</h2><div class="box scroll"><table><tr><th>if this falls</th><th>worst thing behind it</th><th>reaches</th></tr>
+{{range .Blast}}<tr><td class="id">{{.From}}</td><td class="id bad">{{.Worst}}</td><td>{{len .Reach}}</td></tr>{{end}}</table></div>
+{{if .Tokens}}<h2>Yaml says no token</h2><div class="box"><ul>{{range .Tokens}}<li><span class="id">{{.Pod}}</span> {{if .Still}}<span class="bad">still has it, not fixed yet</span>{{else if .Found}}<span class="fix">gone, checked</span>{{else}}<span class="blind">not running, cant check</span>{{end}}</li>{{end}}</ul></div>{{end}}
+{{if or .Notes .Dropped}}<h2>Heads up</h2><div class="box"><ul>{{range .Notes}}<li>{{.}}</li>{{end}}{{range .Dropped}}<li>{{.}}</li>{{end}}</ul></div>{{end}}
+</main></body></html>

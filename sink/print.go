@@ -34,5 +34,5 @@ func Print(w io.Writer, r *scan.Result) {
 }
 
 func more(w io.Writer, n int) {
-	fmt.Fprintf(w, "  %s\n", ui.Muted(fmt.Sprintf("and %d more, --out report.json has all of em", n)))
+	fmt.Fprintf(w, "  %s\n", ui.Muted(fmt.Sprintf("and %d more, --out report.html has all of em", n)))
 }
