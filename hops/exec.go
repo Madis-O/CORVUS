@@ -25,11 +25,15 @@ func intoPods(c *k8s.Cluster, how, resource string, verbs ...string) []graph.Edg
 	var out []graph.Edge
 	for _, sa := range c.SAs() {
 		for _, r := range can(c, sa, "", resource, verbs...) {
+			look := r.Verb + " " + resource
+			if sub == "exec" {
+				look = "get or create " + resource // kubectl uses a websocket now and that gets logged as get
+			}
 			for _, p := range c.Pods {
 				if name, ok := named(r.Names, p.Name); ok && r.In(p.NS) {
 					out = append(out, graph.Edge{From: sa.ID(), To: p.ID(), How: how, Src: r.Via,
 						Why: r.Verb + " " + resource + " from " + r.Via, Fix: []string{away(r.Grant, r.Verb+" "+resource)},
-						Look: r.Verb + " " + resource + " in " + p.NS + " by " + sa.User(),
+						Look: look + " in " + p.NS + " by " + sa.User(),
 						Ask:  k8s.Ask{SA: sa, Verb: r.Verb, Resource: res, Sub: sub, NS: p.NS, Name: name}})
 				}
 			}

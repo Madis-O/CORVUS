@@ -107,6 +107,9 @@ func Audit(chains []scan.Chain) ([]byte, error) {
 				res += "/" + a.Sub
 			}
 			r.Verbs, r.Resources = []string{a.Verb}, []resources{{a.Group, []string{res}}}
+			if a.Sub == "exec" {
+				r.Verbs = []string{"get", "create"} // needs the create right, but kubectl shows up as get
+			}
 			if a.Verb == "impersonate" || a.Verb == "bind" || a.Verb == "escalate" {
 				r = auditRule{Level: "Metadata", Users: r.Users} // those verbs never show up themselves, what comes after does
 			} else if a.NS != "" {
