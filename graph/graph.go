@@ -1,0 +1,45 @@
+//graph.go  The attack graph
+// Dots and arrows. An arrow means "if you own this, you can get that". Finds the shortest way.
+
+package graph
+
+import "slices"
+
+type Edge struct {
+	From, To string
+	How, Why string
+}
+
+type Graph map[string][]Edge
+
+func (g Graph) Add(edges ...Edge) {
+	for _, e := range edges {
+		g[e.From] = append(g[e.From], e)
+	}
+}
+
+// plain BFS, nil = no way there
+func (g Graph) Path(from, to string) []Edge {
+	came := map[string]Edge{}
+	queue := []string{from}
+	for len(queue) > 0 {
+		at := queue[0]
+		queue = queue[1:]
+		if at == to {
+			var path []Edge
+			for at != from {
+				path = append(path, came[at])
+				at = came[at].From
+			}
+			slices.Reverse(path)
+			return path
+		}
+		for _, e := range g[at] {
+			if _, seen := came[e.To]; !seen && e.To != from {
+				came[e.To] = e
+				queue = append(queue, e.To)
+			}
+		}
+	}
+	return nil
+}
