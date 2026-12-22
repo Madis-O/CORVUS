@@ -293,7 +293,7 @@ func (c *Cluster) add(n *yaml.Node) error {
 func (c *Cluster) addPod(n *yaml.Node, kind string, m meta, t template) {
 	s := t.Spec
 	p := Pod{Kind: kind, NS: ns(m), Name: m.Name, SA: SA{ns(m), s.account()},
-		Labels: t.Metadata.Labels, Automount: s.Automount, HostPort: s.hostPort()}
+		Labels: t.Metadata.Labels, Automount: s.Automount, OwnToken: s.ownToken(), HostPort: s.hostPort()}
 	if s.NodeName != "" {
 		p.Nodes = []string{s.NodeName}
 	}

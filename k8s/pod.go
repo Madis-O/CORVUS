@@ -12,6 +12,7 @@ type Pod struct {
 	SA             SA
 	Labels         map[string]string
 	Automount      *bool
+	OwnToken       bool     // mounts a token itself, automount off doesnt stop that one
 	Holes          []Hole   // ways out to the node
 	HostPort       bool     // reachable on the nodes own ip
 	Nodes          []string // empty = could be anywhere
@@ -32,6 +33,19 @@ type container struct {
 		Container int `yaml:"containerPort"`
 		Host      int `yaml:"hostPort"`
 	}
+	Mounts []struct {
+		Name string
+		Path string `yaml:"mountPath"`
+	} `yaml:"volumeMounts"`
+}
+
+type volume struct {
+	Name      string
+	Projected struct {
+		Sources []struct {
+			Token *struct{ Audience string } `yaml:"serviceAccountToken"`
+		}
+	}
 }
 
 type podSpec struct {
@@ -43,6 +57,7 @@ type podSpec struct {
 	Containers  []container
 	Init        []container `yaml:"initContainers"`
 	Ephemeral   []container `yaml:"ephemeralContainers"`
+	Volumes     []volume
 }
 
 func (s podSpec) all() []container { return slices.Concat(s.Containers, s.Init, s.Ephemeral) }
@@ -55,6 +70,29 @@ func (s podSpec) account() string {
 		return s.OldSA
 	}
 	return "default"
+}
+
+// a token volume with its own audience is for vault and friends, the k8s api refuses that one
+func (s podSpec) ownToken() bool {
+	for _, v := range s.Volumes {
+		for _, src := range v.Projected.Sources {
+			if src.Token != nil && src.Token.Audience == "" && s.mounted(v.Name) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func (s podSpec) mounted(vol string) bool {
+	for _, c := range s.all() {
+		for _, m := range c.Mounts {
+			if m.Name == vol {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 func (s podSpec) hostPort() bool {

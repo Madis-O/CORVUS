@@ -19,6 +19,9 @@ func token(c *k8s.Cluster) []graph.Edge {
 		case p.Stale:
 			why = "yaml says no token, but the running pod still has it"
 			fix = "apply your yaml and replace the running " + p.ID() + ", the old one keeps its token"
+		case p.OwnToken && p.Automount != nil && !*p.Automount:
+			why = "automount is off, but it mounts a token itself with a projected volume"
+			fix = "take the projected token volume out of " + p.ID()
 		}
 		out = append(out, graph.Edge{From: p.ID(), To: p.SA.ID(), How: "token", Src: p.ID(),
 			Why: why, Fix: []string{fix},

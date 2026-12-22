@@ -41,7 +41,7 @@ func (t TokenSecret) ID() string { return "secret/" + t.SA.NS + "/" + t.Name }
 
 // pod setting beats the account setting, and k8s mounts it when nobody says anything
 func (c *Cluster) TokenMounted(p Pod) bool {
-	if p.Stale {
+	if p.Stale || p.OwnToken {
 		return true
 	}
 	if p.Automount != nil {
