@@ -1,0 +1,16 @@
+#host-etc.yaml  can write in /etc of the node
+#want: escape node token admin > cluster-admin
+
+{kind: Namespace, apiVersion: v1, metadata: {name: w}}
+---
+{kind: ServiceAccount, apiVersion: v1, metadata: {name: web, namespace: w}}
+---
+{kind: Pod, apiVersion: v1, metadata: {name: web, namespace: w, labels: {app: web}}, spec: {automountServiceAccountToken: false, containers: [{name: c, image: nginx, volumeMounts: [{name: h, mountPath: /h}]}], volumes: [{name: h, hostPath: {path: /etc}}]}}
+---
+{kind: Service, apiVersion: v1, metadata: {name: web, namespace: w}, spec: {type: LoadBalancer, selector: {app: web}, ports: [{port: 80}]}}
+---
+{kind: ServiceAccount, apiVersion: v1, metadata: {name: boss, namespace: a}}
+---
+{kind: Deployment, apiVersion: apps/v1, metadata: {name: boss, namespace: a}, spec: {selector: {matchLabels: {app: boss}}, template: {metadata: {labels: {app: boss}}, spec: {serviceAccountName: boss, containers: [{name: c, image: nginx}]}}}}
+---
+{kind: ClusterRoleBinding, apiVersion: rbac.authorization.k8s.io/v1, metadata: {name: boss}, roleRef: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: cluster-admin}, subjects: [{kind: ServiceAccount, name: boss, namespace: a}]}

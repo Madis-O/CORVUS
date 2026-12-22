@@ -4,7 +4,9 @@
 package k8s
 
 import (
+	"path"
 	"slices"
+	"strings"
 )
 
 type Pod struct {
@@ -25,6 +27,9 @@ type Hole struct{ Why, Fix string }
 
 type security struct {
 	Privileged bool
+	User       *int64  `yaml:"runAsUser"`
+	NonRoot    *bool   `yaml:"runAsNonRoot"`
+	Groups     []int64 `yaml:"supplementalGroups"`
 }
 
 type container struct {
@@ -34,13 +39,15 @@ type container struct {
 		Host      int `yaml:"hostPort"`
 	}
 	Mounts []struct {
-		Name string
-		Path string `yaml:"mountPath"`
+		Name     string
+		Path     string `yaml:"mountPath"`
+		ReadOnly bool   `yaml:"readOnly"`
 	} `yaml:"volumeMounts"`
 }
 
 type volume struct {
 	Name      string
+	HostPath  *struct{ Path string } `yaml:"hostPath"`
 	Projected struct {
 		Sources []struct {
 			Token *struct{ Audience string } `yaml:"serviceAccountToken"`
@@ -49,11 +56,12 @@ type volume struct {
 }
 
 type podSpec struct {
-	SA          string `yaml:"serviceAccountName"`
-	OldSA       string `yaml:"serviceAccount"` // old name for the same thing, k8s still takes it
-	Automount   *bool  `yaml:"automountServiceAccountToken"`
-	NodeName    string `yaml:"nodeName"`
-	HostNetwork bool   `yaml:"hostNetwork"`
+	SA          string   `yaml:"serviceAccountName"`
+	OldSA       string   `yaml:"serviceAccount"` // old name for the same thing, k8s still takes it
+	Automount   *bool    `yaml:"automountServiceAccountToken"`
+	NodeName    string   `yaml:"nodeName"`
+	HostNetwork bool     `yaml:"hostNetwork"`
+	Security    security `yaml:"securityContext"`
 	Containers  []container
 	Init        []container `yaml:"initContainers"`
 	Ephemeral   []container `yaml:"ephemeralContainers"`
@@ -117,6 +125,55 @@ func (s podSpec) holes(id string) []Hole {
 		if c.Security.Privileged {
 			add(Hole{"container runs privileged, walls to the node are down", "turn off privileged in " + id})
 		}
+		if s.nobody(c) {
+			continue // not root, so most host files dont do anything for you
+		}
+		for _, m := range c.Mounts {
+			for _, v := range s.Volumes {
+				if v.Name == m.Name && v.HostPath != nil && badPath(v.HostPath.Path, m.ReadOnly) {
+					add(Hole{"mounts " + v.HostPath.Path + " from the node", "take the hostPath " + v.HostPath.Path + " out of " + id})
+				}
+			}
+		}
 	}
 	return out
+}
+
+// container setting beats the pod setting. extra groups could still open a socket, so then its not nobody
+func (s podSpec) nobody(c container) bool {
+	user, nonRoot := s.Security.User, s.Security.NonRoot
+	if c.Security.User != nil {
+		user = c.Security.User
+	}
+	if c.Security.NonRoot != nil {
+		nonRoot = c.Security.NonRoot
+	}
+	if len(s.Security.Groups) > 0 {
+		return false
+	}
+	return user != nil && *user != 0 || user == nil && nonRoot != nil && *nonRoot
+}
+
+func badPath(p string, readOnly bool) bool {
+	p = path.Clean(p)
+	// talking to the container runtime works fine on a read only mount
+	if strings.HasSuffix(p, "docker.sock") || strings.HasSuffix(p, "containerd.sock") || strings.HasSuffix(p, "crio.sock") {
+		return true
+	}
+	// reading these is already enough, thats where the tokens of the other pods are
+	for _, dir := range []string{"/var/lib/kubelet", "/etc/kubernetes"} {
+		if dir == p || strings.HasPrefix(dir, strings.TrimSuffix(p, "/")+"/") || strings.HasPrefix(p, "/var/lib/kubelet/pods") {
+			return true
+		}
+	}
+	if readOnly {
+		return p == "/run" || p == "/var/run" // the sockets live in there
+	}
+	// and writing to these means the node runs your stuff
+	for _, dir := range []string{"/etc", "/root", "/proc", "/run", "/var/run", "/usr", "/bin", "/sbin", "/opt", "/var/spool/cron"} {
+		if p == dir {
+			return true
+		}
+	}
+	return p == "/etc/cron.d" || p == "/etc/systemd" || p == "/root/.ssh"
 }
