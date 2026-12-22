@@ -29,6 +29,7 @@ func main() {
 	fs.SetOutput(io.Discard)
 	var o options
 	fs.StringVar(&o.Ask, "ask", "", "")
+	fs.StringVar(&o.From, "from", "", "")
 	k8sVersion := fs.String("k8s", "", "")
 	theme := fs.String("theme", saved.Theme, "")
 	showVersion := fs.Bool("version", false, "")

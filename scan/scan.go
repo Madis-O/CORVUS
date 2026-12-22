@@ -20,6 +20,7 @@ var ErrNoDoors = errors.New("none of em public")
 type Options struct {
 	Dir   string // yaml folder
 	Ask   string // check the yaml with this cluster
+	From  string // pretend someone already owns this
 	Minor int    // k8s 1.x, 0 = find out or assume a new one
 }
 
@@ -74,7 +75,7 @@ func Run(o Options) (*Result, error) {
 		r.Tokens = pods.Tokens(c)
 	}
 
-	doors, err := doors(c)
+	doors, err := doors(c, o.From)
 	if err != nil {
 		return nil, err
 	}
@@ -99,14 +100,21 @@ func Run(o Options) (*Result, error) {
 
 type door struct{ from, via string }
 
-func doors(c *k8s.Cluster) ([]door, error) {
+func doors(c *k8s.Cluster, from string) ([]door, error) {
+	if from != "" {
+		if !slices.ContainsFunc(c.Pods, func(p k8s.Pod) bool { return p.ID() == from }) &&
+			!slices.ContainsFunc(c.SAs(), func(s k8s.SA) bool { return s.ID() == from }) {
+			return nil, fmt.Errorf("cant find %s, it has to look like pod/web/shop or sa/web/shop", from)
+		}
+		return []door{{from, "you said its already owned"}}, nil
+	}
 	var out []door
 	for _, d := range c.Exposed() {
 		out = append(out, door{d.Pod.ID(), d.Via})
 	}
 	// nothing exposed is not the same as safe, so dont pretend it is
 	if len(out) == 0 {
-		return nil, fmt.Errorf("%d pods but %w, no idea where to start", len(c.Pods), ErrNoDoors)
+		return nil, fmt.Errorf("%d pods but %w, no idea where to start. pick one yourself with --from", len(c.Pods), ErrNoDoors)
 	}
 	return out, nil
 }
