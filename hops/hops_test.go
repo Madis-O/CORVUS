@@ -33,6 +33,7 @@ func TestLabs(t *testing.T) {
 	for lab, want := range map[string]string{
 		"ci-leak":   "token exec token admin",
 		"ci-locked": "",
+		"old-token": "token secret admin",
 	} {
 		if got := chain(t, filepath.Join("..", "lab", lab)); got != want {
 			t.Errorf("%s: want %q, got %q", lab, want, got)
@@ -57,6 +58,11 @@ const bindWeb = `
 {kind: RoleBinding, metadata: {name: b, namespace: a}, roleRef: {kind: Role, name: r}, subjects: [{kind: ServiceAccount, name: web, namespace: a}]}
 `
 
+const bossToken = `
+---
+{kind: Secret, type: kubernetes.io/service-account-token, metadata: {name: boss-token, namespace: a, annotations: {kubernetes.io/service-account.name: boss}}}
+`
+
 func role(ns, rule string) string {
 	return "{kind: Role, metadata: {name: r, namespace: " + ns + "}, rules: [" + rule + "]}" + bindWeb
 }
@@ -73,6 +79,11 @@ func TestSmallStuff(t *testing.T) {
 		"exec on boss pod":      {role("a", `{apiGroups: [""], resources: [pods/exec], verbs: [create], resourceNames: [boss-7d9f-x2x]}`), "token exec token admin"},
 		"make pods":             {role("a", `{apiGroups: [""], resources: [pods], verbs: [create]}`), "token runpod admin"},
 		"make pods with a name": {role("a", `{apiGroups: [""], resources: [pods], verbs: [create], resourceNames: [x]}`), ""},
+		"list secrets":          {role("a", `{apiGroups: [""], resources: [secrets], verbs: [list]}`) + bossToken, "token secret admin"},
+		"secret by name":        {role("a", `{apiGroups: [""], resources: [secrets], verbs: [get], resourceNames: [boss-token]}`) + bossToken, "token secret admin"},
+		"some other secret":     {role("a", `{apiGroups: [""], resources: [secrets], verbs: [get], resourceNames: [tls]}`) + bossToken, ""},
+		"no token in there":     {role("a", `{apiGroups: [""], resources: [secrets], verbs: [get]}`) + "---\n{kind: Secret, type: Opaque, metadata: {name: db, namespace: a}}", ""},
+		"only make secrets":     {role("a", `{apiGroups: [""], resources: [secrets], verbs: [create]}`) + bossToken, ""},
 		"star but one ns only":  {role("b", `{apiGroups: ["*"], resources: ["*"], verbs: ["*"]}`), ""},
 		"builtin edit":          {strings.Replace(bindWeb, "kind: Role, name: r", "kind: ClusterRole, name: edit", 1), "token runpod admin"},
 		"whole ns by group":     {strings.Replace(role("a", execRule), "kind: ServiceAccount, name: web, namespace: a", "kind: Group, name: 'system:serviceaccounts:a'", 1), "token exec token admin"},

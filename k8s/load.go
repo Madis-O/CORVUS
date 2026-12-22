@@ -17,6 +17,7 @@ import (
 type meta struct {
 	Name, Namespace string
 	Labels          map[string]string
+	Annotations     map[string]string
 }
 
 type template struct {
@@ -132,6 +133,20 @@ func (c *Cluster) add(n *yaml.Node) error {
 			return err
 		}
 		c.automount[SA{ns(o.Metadata), o.Metadata.Name}] = o.Automount
+
+	case "Secret":
+		// only who its for, the secret itself never gets read into CORVUS
+		var o struct {
+			Metadata meta
+			Type     string
+		}
+		if err := n.Decode(&o); err != nil {
+			return err
+		}
+		if o.Type == "kubernetes.io/service-account-token" {
+			who := o.Metadata.Annotations["kubernetes.io/service-account.name"]
+			c.Tokens = append(c.Tokens, TokenSecret{o.Metadata.Name, SA{ns(o.Metadata), who}})
+		}
 
 	case "Service":
 		var o struct {

@@ -12,6 +12,7 @@ type Cluster struct {
 	Pods     []Pod
 	Services []Service
 	Ingress  []Ingress
+	Tokens   []TokenSecret
 	Roles    map[string][]Rule // "ns/name", cluster roles are "/name"
 	Bindings []Binding
 
@@ -46,6 +47,12 @@ func (s Service) picks(p Pod) bool {
 		}
 	}
 	return true
+}
+
+// a secret with an accounts token in it. same namespace as the account, k8s forces that
+type TokenSecret struct {
+	Name string
+	SA   SA
 }
 
 type Ingress struct {

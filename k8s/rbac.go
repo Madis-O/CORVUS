@@ -32,12 +32,15 @@ type Grant struct {
 
 // every cluster has these, but nobody has em in their yaml. only the parts the hops look at
 func builtin() map[string][]Rule {
-	pods := []Rule{{Groups: []string{""}, Resources: []string{"pods", "pods/exec"}, Verbs: []string{"create"}}}
+	edit := []Rule{
+		{Groups: []string{""}, Resources: []string{"pods", "pods/exec"}, Verbs: []string{"create"}},
+		{Groups: []string{""}, Resources: []string{"secrets"}, Verbs: []string{"get", "list", "watch"}},
+	}
 	all := []string{"*"}
 	return map[string][]Rule{
 		"/cluster-admin": {{Groups: all, Resources: all, Verbs: all}},
-		"/admin":         pods,
-		"/edit":          pods,
+		"/admin":         edit,
+		"/edit":          edit,
 		"/view":          nil,
 	}
 }
