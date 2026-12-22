@@ -57,6 +57,9 @@ func Falco(chains []scan.Chain) ([]byte, error) {
 				"evt.type in (mount, setns, init_module, finit_module, open_by_handle_at, ptrace)", e.From, "CRITICAL", e)
 			add("reading other pods tokens", "This pod is reading files of other pods on the node",
 				opens+" and fd.name contains /var/lib/kubelet/pods", e.From, "CRITICAL", e)
+		case "imds":
+			add("cloud metadata request", "This pod reached for the node's cloud metadata IP (169.254.169.254)",
+				"evt.type = connect and fd.sip = 169.254.169.254", e.From, "CRITICAL", e)
 		}
 	}
 	if len(out) == 0 {

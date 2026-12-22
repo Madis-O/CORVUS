@@ -13,7 +13,7 @@ import (
 
 var all = []func(*k8s.Cluster) []graph.Edge{
 	admin, token, exec, ephemeral, podPatch, runPod, privPod, secret, plant, tokenReq,
-	impersonate, bind, escalate, csr, webhook, nodeProxy, escape, node, cloud,
+	impersonate, bind, escalate, csr, webhook, nodeProxy, escape, node, cloud, imds,
 }
 
 func Build(c *k8s.Cluster) graph.Graph {

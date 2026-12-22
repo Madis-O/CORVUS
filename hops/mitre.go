@@ -23,5 +23,6 @@ var Mitre = map[string]string{
 	"escape":      "T1611",
 	"node":        "T1528",
 	"cloud":       "T1078.004",
+	"imds":        "T1552.005",
 	"admin":       "T1078",
 }

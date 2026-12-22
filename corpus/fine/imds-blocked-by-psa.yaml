@@ -1,0 +1,8 @@
+#imds-blocked-by-psa.yaml  hostNetwork pod in a baseline-enforced namespace gets refused at admission
+#want: nothing
+
+{kind: Namespace, apiVersion: v1, metadata: {name: a, labels: {pod-security.kubernetes.io/enforce: baseline}}}
+---
+{kind: ServiceAccount, apiVersion: v1, metadata: {name: web, namespace: a}}
+---
+{kind: Pod, apiVersion: v1, metadata: {name: web, namespace: a, labels: {app: web}}, spec: {serviceAccountName: web, hostNetwork: true, automountServiceAccountToken: false, containers: [{name: c, image: nginx, ports: [{containerPort: 80}]}]}}

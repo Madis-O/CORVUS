@@ -1,0 +1,8 @@
+#imds-hostnetwork.yaml  hostNetwork skips IMDSv2 hop limit=1 and CNI NetworkPolicies
+#want: imds > cloud/node-imds
+
+{kind: Namespace, apiVersion: v1, metadata: {name: a}}
+---
+{kind: ServiceAccount, apiVersion: v1, metadata: {name: web, namespace: a}}
+---
+{kind: Pod, apiVersion: v1, metadata: {name: web, namespace: a, labels: {app: web}}, spec: {serviceAccountName: web, hostNetwork: true, automountServiceAccountToken: false, containers: [{name: c, image: nginx, ports: [{containerPort: 80}]}]}}
