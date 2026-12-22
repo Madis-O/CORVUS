@@ -4,6 +4,7 @@
 package live
 
 import (
+	"slices"
 	"testing"
 
 	"github.com/Madis-O/CORVUS/k8s"
@@ -24,16 +25,49 @@ func TestDown(t *testing.T) {
 		pod("web", map[string]string{"app": "web"}), pod("crash", nil), pod("pending", nil),
 		pod("api", map[string]string{"app": "api"}), pod("other", nil), pod("gone", nil),
 	}}
-	got, err := down([]byte(list), c)
+	l, err := readPods([]byte(list))
 	if err != nil {
 		t.Fatal(err)
 	}
+	got := l.Down(c)
 	for name, want := range map[string]bool{"web": false, "crash": true, "pending": true, "api": true, "other": true, "gone": true} {
 		if got["pod/a/"+name] != want {
 			t.Errorf("%s: want down=%v", name, want)
 		}
 	}
-	if _, err := down([]byte("nope"), c); err == nil {
+	if _, err := readPods([]byte("nope")); err == nil {
 		t.Error("garbage should have stopped it")
+	}
+}
+
+func TestTokens(t *testing.T) {
+	const has = `"containers": [{"volumeMounts": [{"mountPath": "/data"}, {"mountPath": "/var/run/secrets/kubernetes.io/serviceaccount"}]}]`
+	const list = `{"items": [
+		{"metadata": {"name": "old", "namespace": "a"}, "spec": {"serviceAccountName": "boss", ` + has + `}},
+		{"metadata": {"name": "fixed", "namespace": "a"}, "spec": {"containers": [{"volumeMounts": [{"mountPath": "/data"}]}]}},
+		{"metadata": {"name": "half-1", "namespace": "a"}, "spec": {"containers": [{}]}},
+		{"metadata": {"name": "half-2", "namespace": "a"}, "spec": {` + has + `}},
+		{"metadata": {"name": "done", "namespace": "a"}, "spec": {` + has + `}, "status": {"phase": "Succeeded"}},
+		{"metadata": {"name": "normal", "namespace": "a"}, "spec": {` + has + `}}
+	]}`
+	off := false
+	c := &k8s.Cluster{Pods: []k8s.Pod{{NS: "a", Name: "normal"}}}
+	for _, name := range []string{"old", "fixed", "half", "done", "gone"} {
+		c.Pods = append(c.Pods, k8s.Pod{NS: "a", Name: name, Automount: &off})
+	}
+	l, err := readPods([]byte(list))
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []TokenCheck{{"pod/a/old", true, true}, {"pod/a/fixed", true, false}, {"pod/a/half", true, true},
+		{"pod/a/done", false, false}, {"pod/a/gone", false, false}}
+	if got := l.Tokens(c); !slices.Equal(got, want) {
+		t.Errorf("want %v, got %v", want, got)
+	}
+	if old := c.Pods[1]; !c.TokenMounted(old) || old.SA.Name != "boss" {
+		t.Errorf("old still has bosses token, got %+v", old)
+	}
+	if c.TokenMounted(c.Pods[2]) {
+		t.Error("fixed is really fixed")
 	}
 }

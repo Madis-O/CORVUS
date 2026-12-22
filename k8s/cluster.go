@@ -33,6 +33,7 @@ type Pod struct {
 	Automount  *bool
 	Privileged bool
 	Node       string
+	Stale      bool // yaml says no token, the running one still has it
 }
 
 func (p Pod) ID() string { return "pod/" + p.NS + "/" + p.Name }
@@ -87,6 +88,9 @@ func (c *Cluster) Exposed() []Pod {
 
 // pod setting beats the account setting, and k8s mounts it when nobody says anything
 func (c *Cluster) TokenMounted(p Pod) bool {
+	if p.Stale {
+		return true
+	}
 	if p.Automount != nil {
 		return *p.Automount
 	}

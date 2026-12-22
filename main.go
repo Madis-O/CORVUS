@@ -108,10 +108,13 @@ func run(dir, context string) {
 		log.Fatalf("%d pods but none behind a NodePort, LoadBalancer or Ingress, no idea where to start", len(c.Pods))
 	}
 
-	g := hops.Build(c)
+	var g graph.Graph
 	var down map[string]bool
-	if context != "" {
-		g, down = ask(c, g, context)
+	var tokens []live.TokenCheck
+	if context == "" {
+		g = hops.Build(c)
+	} else {
+		g, down, tokens = ask(c, context)
 	}
 
 	var starts []string
@@ -132,16 +135,20 @@ func run(dir, context string) {
 		sink.Fix(os.Stdout, fixes, left, len(chains))
 		sink.Watch(os.Stdout, chains)
 	}
+	sink.Check(os.Stdout, tokens)
 	sink.Summary(os.Stdout, len(entries), len(chains), hops.Crown)
 }
 
-func ask(c *k8s.Cluster, g graph.Graph, context string) (graph.Graph, map[string]bool) {
+func ask(c *k8s.Cluster, context string) (graph.Graph, map[string]bool, []live.TokenCheck) {
 	ui.Busy("asking %s ...", ui.Clean(context))
-	checked, no, err := live.Check(context, g)
-	var down map[string]bool
-	if err == nil {
-		down, err = live.Down(context, c)
+	pods, err := live.Pods(context)
+	if err != nil {
+		ui.ClearBusy()
+		log.Fatal(err)
 	}
+	// before the map gets built, a token thats still there is still a way in
+	tokens := pods.Tokens(c)
+	checked, no, err := live.Check(context, hops.Build(c))
 	ui.ClearBusy()
 	if err != nil {
 		log.Fatal(err)
@@ -149,5 +156,5 @@ func ask(c *k8s.Cluster, g graph.Graph, context string) (graph.Graph, map[string
 	for _, a := range no {
 		log.Print(ui.Clean(fmt.Sprintf("yaml says %s, real cluster says no. dropped", a)))
 	}
-	return checked, down
+	return checked, pods.Down(c), tokens
 }
