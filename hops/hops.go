@@ -10,7 +10,7 @@ import (
 
 const Crown = "cluster-admin"
 
-var all = []func(*k8s.Cluster) []graph.Edge{token, exec, runPod, secret, admin}
+var all = []func(*k8s.Cluster) []graph.Edge{token, exec, runPod, secret, escape, admin}
 
 func Build(c *k8s.Cluster) graph.Graph {
 	g := graph.Graph{}

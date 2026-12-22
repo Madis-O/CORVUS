@@ -24,10 +24,12 @@ type SA struct{ NS, Name string }
 func (s SA) ID() string { return "sa/" + s.NS + "/" + s.Name }
 
 type Pod struct {
-	NS, Name  string
-	SA        SA
-	Labels    map[string]string
-	Automount *bool
+	NS, Name   string
+	SA         SA
+	Labels     map[string]string
+	Automount  *bool
+	Privileged bool
+	Node       string
 }
 
 func (p Pod) ID() string { return "pod/" + p.NS + "/" + p.Name }

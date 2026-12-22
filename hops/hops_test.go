@@ -34,6 +34,7 @@ func TestLabs(t *testing.T) {
 		"ci-leak":   "token exec token admin",
 		"ci-locked": "",
 		"old-token": "token secret admin",
+		"priv-pod":  "escape node token admin",
 	} {
 		if got := chain(t, filepath.Join("..", "lab", lab)); got != want {
 			t.Errorf("%s: want %q, got %q", lab, want, got)
@@ -93,6 +94,52 @@ func TestSmallStuff(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			dir := t.TempDir()
 			if err := os.WriteFile(filepath.Join(dir, "x.yaml"), []byte(base+tc.yaml), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			if got := chain(t, dir); got != tc.want {
+				t.Errorf("want %q, got %q", tc.want, got)
+			}
+		})
+	}
+}
+
+func TestEscape(t *testing.T) {
+	const common = `
+{kind: Service, metadata: {name: web, namespace: a}, spec: {type: NodePort, selector: {app: web}}}
+---
+{kind: ClusterRoleBinding, metadata: {name: boss}, roleRef: {kind: ClusterRole, name: cluster-admin}, subjects: [{kind: ServiceAccount, name: boss, namespace: a}]}
+---
+`
+	for name, tc := range map[string]struct{ yaml, want string }{
+		"same node": {`
+{kind: Pod, metadata: {name: web, namespace: a, labels: {app: web}}, spec: {nodeName: n1, containers: [{name: c, securityContext: {privileged: true}}]}}
+---
+{kind: Pod, metadata: {name: boss, namespace: a}, spec: {nodeName: n1, serviceAccountName: boss}}
+`, "escape node token admin"},
+		"different nodes": {`
+{kind: Pod, metadata: {name: web, namespace: a, labels: {app: web}}, spec: {nodeName: n1, containers: [{name: c, securityContext: {privileged: true}}]}}
+---
+{kind: Pod, metadata: {name: boss, namespace: a}, spec: {nodeName: n2, serviceAccountName: boss}}
+`, ""},
+		"unscheduled can share": {`
+{kind: Pod, metadata: {name: web, namespace: a, labels: {app: web}}, spec: {containers: [{name: c, securityContext: {privileged: true}}]}}
+---
+{kind: Deployment, metadata: {name: boss, namespace: a}, spec: {template: {spec: {serviceAccountName: boss}}}}
+`, "escape node token admin"},
+		"privileged init container": {`
+{kind: Pod, metadata: {name: web, namespace: a, labels: {app: web}}, spec: {initContainers: [{name: init, securityContext: {privileged: true}}], containers: [{name: c}]}}
+---
+{kind: Pod, metadata: {name: boss, namespace: a}, spec: {serviceAccountName: boss}}
+`, "escape node token admin"},
+		"boss token off": {`
+{kind: Pod, metadata: {name: web, namespace: a, labels: {app: web}}, spec: {nodeName: n1, containers: [{name: c, securityContext: {privileged: true}}]}}
+---
+{kind: Pod, metadata: {name: boss, namespace: a}, spec: {nodeName: n1, serviceAccountName: boss, automountServiceAccountToken: false}}
+`, ""},
+	} {
+		t.Run(name, func(t *testing.T) {
+			dir := t.TempDir()
+			if err := os.WriteFile(filepath.Join(dir, "x.yaml"), []byte(common+tc.yaml), 0o600); err != nil {
 				t.Fatal(err)
 			}
 			if got := chain(t, dir); got != tc.want {

@@ -10,6 +10,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 
 	"go.yaml.in/yaml/v3"
 )
@@ -20,11 +21,20 @@ type meta struct {
 	Annotations     map[string]string
 }
 
+type container struct {
+	SecurityContext struct {
+		Privileged bool
+	} `yaml:"securityContext"`
+}
+
 type template struct {
 	Metadata meta
 	Spec     struct {
-		SA        string `yaml:"serviceAccountName"`
-		Automount *bool  `yaml:"automountServiceAccountToken"`
+		SA             string      `yaml:"serviceAccountName"`
+		Automount      *bool       `yaml:"automountServiceAccountToken"`
+		NodeName       string      `yaml:"nodeName"`
+		Containers     []container `yaml:"containers"`
+		InitContainers []container `yaml:"initContainers"`
 	}
 }
 
@@ -228,9 +238,12 @@ func (c *Cluster) addPod(m meta, t template) {
 	if sa == "" {
 		sa = "default"
 	}
+	isPriv := func(x container) bool { return x.SecurityContext.Privileged }
+	priv := slices.ContainsFunc(t.Spec.Containers, isPriv) || slices.ContainsFunc(t.Spec.InitContainers, isPriv)
 	c.Pods = append(c.Pods, Pod{
 		NS: ns(m), Name: m.Name, SA: SA{ns(m), sa},
 		Labels: t.Metadata.Labels, Automount: t.Spec.Automount,
+		Privileged: priv, Node: t.Spec.NodeName,
 	})
 }
 

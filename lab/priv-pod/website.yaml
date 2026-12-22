@@ -1,0 +1,47 @@
+#website.yaml  No rights, walls down
+# Website account has zero RBAC rights, but its pod runs privileged on worker-1. Runner sits on the same node. Broken on purpose.
+
+apiVersion: v1
+kind: ServiceAccount
+metadata: { name: website, namespace: web }
+---
+apiVersion: v1
+kind: Pod
+metadata: { name: website, namespace: web, labels: { app: website } }
+spec:
+  serviceAccountName: website
+  nodeName: worker-1
+  containers:
+    - name: website
+      image: "nginx:1.27"
+      securityContext:
+        privileged: true
+---
+apiVersion: v1
+kind: Service
+metadata: { name: website, namespace: web }
+spec:
+  type: NodePort
+  selector: { app: website }
+  ports: [{ port: 80 }]
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata: { name: runner, namespace: ci }
+---
+apiVersion: v1
+kind: Pod
+metadata: { name: runner, namespace: ci }
+spec:
+  serviceAccountName: runner
+  nodeName: worker-1
+  containers:
+    - name: runner
+      image: "alpine:3.21"
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata: { name: runner-admin }
+roleRef: { apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: cluster-admin }
+subjects:
+  - { kind: ServiceAccount, name: runner, namespace: ci }

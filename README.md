@@ -12,6 +12,7 @@ Reads a folder of k8s yaml, builds a graph of who can get to what, and prints th
 - `exec`: allowed to exec -> shell in someone else's pod
 - `runpod`: allowed to create pods -> become any account in that namespace
 - `secret`: allowed to read secrets -> become whoever left a token in there
+- `escape`: privileged pod -> reach the node and the other pods running on it
 - `admin`: everything on everything, whatever the role is called
 
 ```
@@ -26,7 +27,7 @@ Reads a folder of k8s yaml, builds a graph of who can get to what, and prints th
          why     * on * from clusterrolebinding/runner-admin
 ```
 
-It says `MAYBE` because nothing gets proven yet, it only reads yaml. And no chain doesn't mean you're safe, it knows 5 tricks so far. It only looks for account tokens in secrets, not for other passwords. No container escapes and no AWS yet.
+It says `MAYBE` because nothing gets proven yet, it only reads yaml. And no chain doesn't mean you're safe, it knows 6 tricks so far. It only looks for account tokens in secrets (not other passwords), and only checks `privileged: true` for node access (no hostPath or Linux caps yet). No AWS yet either.
 
 ## Where it's going
 
@@ -45,6 +46,7 @@ go build -o corvus .
 ./corvus run lab/ci-locked     # same thing minus one line, stays quiet
 ./corvus run lab/front-door    # a safe blog and a bad shop, the shop hides behind an Ingress
 ./corvus run lab/old-token     # someone left a token in a secret
+./corvus run lab/priv-pod      # zero RBAC rights, but the pod runs privileged on the same node as runner
 ```
 
 Helm or kustomize? Render it to plain yaml first. Don't deploy anything from `lab/` anywhere you care about.
