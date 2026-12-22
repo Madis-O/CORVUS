@@ -15,6 +15,7 @@ type Cluster struct {
 	Tokens   []TokenSecret
 	Roles    map[string][]Rule // "ns/name", cluster roles are "/name"
 	Bindings []Binding
+	Clouds   map[SA]string     // account -> the cloud role it can become
 	Level    map[string]string // namespace -> pod security level it enforces
 	Mutators []string          // webhooks that rewrite what gets created
 	Where    map[string]string // id -> file:line

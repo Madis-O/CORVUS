@@ -1,0 +1,10 @@
+#azure-without-label.yaml  azure only does it when the pod asks
+#want: nothing
+
+{kind: Namespace, apiVersion: v1, metadata: {name: a, labels: {pod-security.kubernetes.io/enforce: baseline}}}
+---
+{kind: ServiceAccount, apiVersion: v1, metadata: {name: web, namespace: a, annotations: {azure.workload.identity/client-id: "00000000-0000-0000-0000-000000000000"}}}
+---
+{kind: Pod, apiVersion: v1, metadata: {name: web, namespace: a, labels: {app: web}}, spec: {serviceAccountName: web, containers: [{name: c, image: nginx}]}}
+---
+{kind: Service, apiVersion: v1, metadata: {name: web, namespace: a}, spec: {type: LoadBalancer, selector: {app: web}, ports: [{port: 80}]}}

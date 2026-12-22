@@ -29,7 +29,7 @@ type template struct {
 }
 
 func newCluster() *Cluster {
-	return &Cluster{Roles: builtin(), Level: map[string]string{}, Where: map[string]string{},
+	return &Cluster{Roles: builtin(), Clouds: map[SA]string{}, Level: map[string]string{}, Where: map[string]string{},
 		automount: map[SA]*bool{}, labels: map[string]map[string]string{}, aggregates: map[string][]map[string]string{}}
 }
 
@@ -151,6 +151,9 @@ func (c *Cluster) add(n *yaml.Node) error {
 		sa := SA{ns(o.Metadata), o.Metadata.Name}
 		c.automount[sa] = o.Automount
 		c.at(sa.ID(), n)
+		if role := cloudRole(o.Metadata.Annotations); role != "" {
+			c.Clouds[sa] = role
+		}
 
 	case "Namespace":
 		var o struct{ Metadata meta }
@@ -314,6 +317,22 @@ func (c *Cluster) at(id string, n *yaml.Node) {
 }
 
 const tokenOf = "kubernetes.io/service-account.name"
+
+// aws, google and azure all do it with a note on the account
+var clouds = map[string]string{
+	"eks.amazonaws.com/role-arn":        "aws ",
+	"iam.gke.io/gcp-service-account":    "gcp ",
+	"azure.workload.identity/client-id": "azure ",
+}
+
+func cloudRole(notes map[string]string) string {
+	for key, cloud := range clouds {
+		if v := notes[key]; v != "" {
+			return cloud + v
+		}
+	}
+	return ""
+}
 
 func ns(m meta) string {
 	if m.Namespace == "" {

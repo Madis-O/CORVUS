@@ -22,5 +22,6 @@ var Mitre = map[string]string{
 	"nodeproxy":   "T1609",
 	"escape":      "T1611",
 	"node":        "T1528",
+	"cloud":       "T1078.004",
 	"admin":       "T1078",
 }

@@ -23,6 +23,8 @@ func Rank(id string) int {
 		return 3
 	case id == sysSecrets:
 		return 2
+	case strings.HasPrefix(id, "cloud/"):
+		return 1
 	}
 	return 0
 }
