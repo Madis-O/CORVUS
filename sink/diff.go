@@ -6,18 +6,21 @@ package sink
 import (
 	"fmt"
 	"io"
-	"slices"
 
 	"github.com/Madis-O/CORVUS/scan"
 	"github.com/Madis-O/CORVUS/ui"
 )
 
-// in a but not in b
+// in a but not in b, or a has an easier way
 func Missing(a, b []scan.Chain) []scan.Chain {
+	var past []scan.Past
+	for _, c := range b {
+		past = append(past, c.Past())
+	}
 	var out []scan.Chain
-	for _, x := range a {
-		if !slices.ContainsFunc(b, func(y scan.Chain) bool { return x.Goal() == y.Goal() }) {
-			out = append(out, x)
+	for _, c := range a {
+		if !c.Known(past) {
+			out = append(out, c)
 		}
 	}
 	return out
@@ -36,5 +39,9 @@ func Diff(w io.Writer, yaml, real []scan.Chain) {
 	}
 	part("[DRIFT]", "only on the real cluster, your yaml knows nothing about it", hand)
 	part("[YAML]", "only in the yaml, the real cluster doesnt have it (yet)", old)
-	fmt.Fprintf(w, "\n%s\n", ui.Bold(fmt.Sprintf("%d in both, %d only on the cluster, %d only in the yaml", len(yaml)-len(old), len(hand), len(old))))
+	line := fmt.Sprintf("%d only on the cluster, %d only in the yaml", len(hand), len(old))
+	if len(hand)+len(old) == 0 {
+		line = fmt.Sprintf("no difference, %s on both sides", plural(len(yaml), "chain"))
+	}
+	fmt.Fprintf(w, "\n%s\n", ui.Bold(line))
 }

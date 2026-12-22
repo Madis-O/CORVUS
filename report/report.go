@@ -113,7 +113,7 @@ func JSON(w io.Writer, r Report) error {
 	return enc.Encode(r)
 }
 
-// Compare marks the chains that werent in an older json report. same door to the same place counts as the same chain
+// Compare marks the chains that werent in an older json report
 func Compare(r *scan.Result, path string) error {
 	raw, err := os.ReadFile(path)
 	if err != nil {
@@ -126,12 +126,18 @@ func Compare(r *scan.Result, path string) error {
 	if old.Tool != "corvus" {
 		return fmt.Errorf("%s isnt a corvus json report", path)
 	}
-	known := map[scan.Goal]bool{}
+	var past []scan.Past
 	for _, c := range old.Chains {
-		known[scan.Goal{From: c.From, To: c.To}] = true
+		p := scan.Past{Goal: scan.Goal{From: c.From, To: c.To}, Hops: len(c.Hops)}
+		var route []string
+		for _, h := range c.Hops {
+			route = append(route, h.Trick+" "+h.To)
+		}
+		p.Route = strings.Join(route, " > ")
+		past = append(past, p)
 	}
 	for i := range r.Chains {
-		r.Chains[i].New = !known[r.Chains[i].Goal()]
+		r.Chains[i].New = !r.Chains[i].Known(past)
 	}
 	return nil
 }
