@@ -37,17 +37,26 @@ func sarif(w io.Writer, r Report) error {
 		for _, h := range c.Hops {
 			steps = append(steps, h.Trick)
 			loc := place(h.At, h.From)
-			loc["message"] = obj{"text": h.Trick + ": " + h.From + " -> " + h.To + ". " + h.Why}
+			msg := h.Trick + ": " + h.From + " -> " + h.To + ". " + h.Why
+			if h.Proof != "" {
+				msg += " [" + strings.ToUpper(h.Confidence) + ": " + h.Proof + "]"
+			}
+			loc["message"] = obj{"text": msg}
 			flow = append(flow, obj{"location": loc})
 		}
-		text := c.From + " -> " + c.To + " (" + strings.Join(steps, " -> ") + "). Reachable through " + c.Door + "."
-		if len(c.Hops[0].Fix) > 0 {
+		verdict := strings.ToUpper(c.Verdict)
+		if verdict == "" {
+			verdict = "MAYBE"
+		}
+		text := "[" + verdict + "] " + c.From + " -> " + c.To + " (" + strings.Join(steps, " -> ") + "). Reachable through " + c.Door + "."
+		if len(c.Hops) > 0 && len(c.Hops[0].Fix) > 0 {
 			text += " One way to stop it: " + c.Hops[0].Fix[0] + "."
 		}
 		results = append(results, obj{"ruleId": id, "level": level, "message": obj{"text": text},
 			"locations":           []obj{place(firstAt(c), c.From)},
 			"codeFlows":           []obj{{"threadFlows": []obj{{"locations": flow}}}},
-			"partialFingerprints": obj{"corvusChain/v1": c.From + " -> " + c.To}})
+			"partialFingerprints": obj{"corvusChain/v1": c.From + " -> " + c.To},
+			"properties":          obj{"verdict": strings.ToLower(verdict)}})
 	}
 	enc := json.NewEncoder(w)
 	enc.SetEscapeHTML(false)

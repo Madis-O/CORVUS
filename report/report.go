@@ -102,6 +102,11 @@ func Write(path string, r Report) error {
 	if write == nil {
 		return fmt.Errorf("%s? i can make .json, .md, .html and .sarif", path)
 	}
+	if parent := filepath.Dir(path); parent != "" && parent != "." {
+		if err := os.MkdirAll(parent, 0o755); err != nil {
+			return err
+		}
+	}
 	f, err := os.Create(path)
 	if err != nil {
 		return err

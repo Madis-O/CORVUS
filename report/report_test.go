@@ -51,3 +51,45 @@ func TestFormats(t *testing.T) {
 		t.Error("cant make a pdf, should have said so")
 	}
 }
+
+func TestProveVerdictsAndNestedOutputDirs(t *testing.T) {
+	r := &scan.Result{
+		Blasts: []scan.Blast{{From: "pod/web/api", Worst: "cluster-admin", Reach: []string{"cluster-admin"}}},
+		Chains: []scan.Chain{{
+			Verdict: "PROVEN",
+			Door:    "LoadBalancer service/web/api",
+			Path: []graph.Edge{{
+				From:       "pod/web/api",
+				To:         "cluster-admin",
+				How:        "admin",
+				Why:        "cluster-admin",
+				Proven:     true,
+				Confidence: "PROVEN",
+				Proof:      "apiserver SAR: allowed",
+				Look:       "audit log",
+			}},
+		}},
+	}
+	dir := filepath.Join(t.TempDir(), "nested", "out")
+	rep := From(r, "test")
+	for _, tc := range []struct {
+		file string
+		want []string
+	}{
+		{"r.html", []string{"1 PROVEN by live K8s API", "[PROVEN]", "apiserver SAR: allowed"}},
+		{"r.md", []string{"[PROVEN]", "proven: apiserver SAR: allowed"}},
+		{"r.sarif", []string{"[PROVEN]", `"verdict": "proven"`, "apiserver SAR: allowed"}},
+	} {
+		p := filepath.Join(dir, tc.file)
+		if err := Write(p, rep); err != nil {
+			t.Fatalf("%s: %v", tc.file, err)
+		}
+		raw, _ := os.ReadFile(p)
+		s := string(raw)
+		for _, w := range tc.want {
+			if !strings.Contains(s, w) {
+				t.Errorf("%s missing %q", tc.file, w)
+			}
+		}
+	}
+}

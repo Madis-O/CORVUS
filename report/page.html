@@ -26,17 +26,17 @@ ol { padding-left:20px } li { margin:8px 0 }
 </head>
 <body><main>
 <h1>CORVUS</h1>
-<p>{{.Doors}} doors, {{len .Chains}} chains. Everything here is a MAYBE, nothing got attacked.{{if not .Chains}} No chain doesnt mean youre safe, just nothing CORVUS knows.{{end}}</p>
+{{$p := provenCount .Chains}}{{$l := likelyCount .Chains}}<p>{{.Doors}} doors, {{len .Chains}} chains. {{if or (gt $p 0) (gt $l 0)}}{{$p}} PROVEN by live K8s API, {{$l}} LIKELY by image scan / AWS simulator (zero mutations).{{else}}Static scan (MAYBE) unless run with <code>corvus prove</code>.{{end}}{{if not .Chains}} No chain doesnt mean youre safe, just nothing CORVUS knows.{{end}}</p>
 {{if .Chains}}<h2>Fix</h2><div class="box">
 {{if .Fix.PickOne}}<p>Pick one, any of these closes everything:</p><ul>{{range .Fix.PickOne}}<li class="fix">{{.}}</li>{{end}}</ul>{{end}}
 {{if .Fix.DoAll}}<p>One isnt enough, do all of these:</p><ul>{{range .Fix.DoAll}}<li class="fix">{{.}}</li>{{end}}</ul>{{end}}
 <p class="muted">{{.Fix.Left}} of {{len .Chains}} chains left after it.</p></div>{{end}}
 {{if .Chains}}<h2>Chains</h2>{{end}}
 {{range $i, $c := .Chains}}<details class="chain"{{if lt $i 5}} open{{end}}>
-<summary>#{{inc $i}} <span class="id">{{.From}}</span> &rarr; <span class="id {{if bad .To}}bad{{else}}blind{{end}}">{{.To}}</span>{{if .New}} <span class="bad">new</span>{{end}}</summary>
+<summary><span class="{{if eq .Verdict "proven"}}bad{{else if eq .Verdict "likely"}}how{{else}}blind{{end}}">[{{upper .Verdict}}]</span> #{{inc $i}} <span class="id">{{.From}}</span> &rarr; <span class="id {{if bad .To}}bad{{else}}blind{{end}}">{{.To}}</span>{{if .New}} <span class="bad">new</span>{{end}}</summary>
 <p class="muted">Gets in through {{.Door}}</p>
 <div class="road">{{range .Hops}}<span class="dot id">{{.From}}</span><span class="how">{{.Trick}} &rarr;</span>{{end}}<span class="dot end id">{{.To}}</span></div>
-<ol>{{range .Hops}}<li><b>{{.Trick}}</b> <span class="muted">{{.Attack}}</span> {{.Why}}{{if .Checked}} <span class="muted">(real cluster says yes)</span>{{end}}{{if .At}} <code class="muted">{{.At}}</code>{{end}}<br>
+<ol>{{range .Hops}}<li><b>{{.Trick}}</b> <span class="muted">{{.Attack}}</span> {{.Why}}{{if .Proof}}<br><span class="{{if eq .Confidence "proven"}}fix{{else if eq .Confidence "likely"}}how{{else}}blind{{end}}">{{if eq .Confidence "proven"}}proved{{else if eq .Confidence "likely"}}likely{{else}}check{{end}}</span> {{.Proof}}{{else if .Checked}} <span class="muted">(real cluster says yes)</span>{{end}}{{if .At}} <code class="muted">{{.At}}</code>{{end}}<br>
 {{if .Blind}}<span class="blind">blind spot</span> not in the audit log. {{else}}<span class="how">look for</span> {{end}}{{.Look}}
 {{if .Revoke}}<ul>{{range .Revoke}}<li>{{.}}</li>{{end}}</ul>{{end}}</li>{{end}}</ol>
 </details>{{end}}

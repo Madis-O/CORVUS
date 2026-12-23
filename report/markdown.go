@@ -41,13 +41,25 @@ func markdown(w io.Writer, r Report) error {
 		if c.New {
 			tag = " (new)"
 		}
-		fmt.Fprintf(&b, "\n## %d. %s -> %s%s\n\nGets in through %s.\n\n| hop | how | look for |\n|---|---|---|\n", i+1, md(c.From), md(c.To), tag, md(c.Door))
+		verdict := strings.ToUpper(c.Verdict)
+		if verdict == "" {
+			verdict = "MAYBE"
+		}
+		fmt.Fprintf(&b, "\n## %d. [%s] %s -> %s%s\n\nGets in through %s.\n\n| hop | how | look for |\n|---|---|---|\n", i+1, verdict, md(c.From), md(c.To), tag, md(c.Door))
 		for _, h := range c.Hops {
 			look := md(h.Look)
 			if h.Blind {
 				look = "**blind spot**, " + look
 			}
-			fmt.Fprintf(&b, "| %s -> %s | `%s` %s, %s | %s |\n", md(h.From), md(h.To), h.Trick, h.Attack, md(h.Why), look)
+			how := fmt.Sprintf("`%s` %s, %s", h.Trick, h.Attack, md(h.Why))
+			if h.Proof != "" {
+				label := h.Confidence
+				if label == "" {
+					label = "check"
+				}
+				how += fmt.Sprintf(" (%s: %s)", label, md(h.Proof))
+			}
+			fmt.Fprintf(&b, "| %s -> %s | %s | %s |\n", md(h.From), md(h.To), how, look)
 		}
 	}
 	if len(r.Notes)+len(r.Dropped) > 0 {
