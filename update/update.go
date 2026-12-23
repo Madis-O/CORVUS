@@ -183,14 +183,19 @@ func resolveTargetExe(exe, repoRoot string) string {
 	if repoRoot == "" {
 		return exe
 	}
-	low := strings.ToLower(filepath.Clean(exe))
-	tmp := strings.ToLower(filepath.Clean(os.TempDir()))
-	if strings.HasPrefix(low, tmp+string(os.PathSeparator)) || strings.Contains(low, "go-build") {
+	cleanExe := filepath.Clean(exe)
+	cleanRepo := filepath.Clean(repoRoot)
+	// If the binary already lives inside the git checkout (even if the checkout itself is under /tmp), keep it.
+	if strings.EqualFold(filepath.Dir(cleanExe), cleanRepo) {
+		return exe
+	}
+	low := strings.ToLower(cleanExe)
+	if strings.Contains(low, "go-build") {
 		name := "corvus"
 		if runtime.GOOS == "windows" {
 			name = "corvus.exe"
 		}
-		return filepath.Join(repoRoot, name)
+		return filepath.Join(cleanRepo, name)
 	}
 	return exe
 }

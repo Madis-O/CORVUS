@@ -30,12 +30,13 @@ func TestFetchLatest(t *testing.T) {
 
 func TestResolveTargetExe(t *testing.T) {
 	repo := filepath.Join(t.TempDir(), "CORVUS")
-	tmpExe := filepath.Join(os.TempDir(), "go-build123", "b001", "exe", "CORVUS.exe")
+	tmpExe := filepath.Join(os.TempDir(), "go-build123", "b001", "exe", "CORVUS")
 	got := resolveTargetExe(tmpExe, repo)
 	if filepath.Dir(got) != repo {
-		t.Errorf("expected target inside repo %q, got %q", repo, got)
+		t.Errorf("expected go-build temp exe to target repo %q, got %q", repo, got)
 	}
-	realExe := filepath.Join(repo, "corvus.exe")
+	// A real binary already inside repo (even when repo lives under /tmp) must stay untouched.
+	realExe := filepath.Join(repo, "my-corvus")
 	if got := resolveTargetExe(realExe, repo); got != realExe {
 		t.Errorf("expected %q unchanged, got %q", realExe, got)
 	}
