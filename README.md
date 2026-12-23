@@ -1,6 +1,7 @@
 # CORVUS
 
 [![CI](https://github.com/Madis-O/CORVUS/actions/workflows/ci.yml/badge.svg)](https://github.com/Madis-O/CORVUS/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
 My own Kubernetes + cloud attack path prover written in Go. Started this for the same reason I built [TYTO](https://github.com/Madis-O/TYTO) (my Linux IDS based on that whole ass owl) and [CVEngine](https://github.com/Madis-O/CVEngine): I sit in a SOC doing triage ALL day and scanners LOVE dumping 400 static warnings on you when 95% of em go nowhere (mainly firewalls smh). CORVUS reads your cluster YAML (or a live cluster) plus any AWS IAM JSON or Terraform `.tf` sitting next to it, maps the shortest real route from an exposed door to the worst thing behind it, checks every hop read-only against the real API server so noise gets dropped, tells you the smallest fix that kills the chain, and shows you which hops your SOC would've missed completely. 'Sides this is a portfolio project as I wanna do Cloud Sec Engineer.
 
