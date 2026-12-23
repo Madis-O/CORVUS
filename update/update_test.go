@@ -83,3 +83,39 @@ func TestSwapAndCleanupOld(t *testing.T) {
 		t.Errorf("expected leftover .old files cleaned up, got %v", entries)
 	}
 }
+
+func TestFetchLatestHTTP404(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Error(w, "not found", http.StatusNotFound)
+	}))
+	defer srv.Close()
+
+	if _, err := fetchLatestFrom(srv.URL, "dev"); err == nil {
+		t.Error("expected 404 to return error")
+	}
+}
+
+func TestExtractZipSafeValidArchive(t *testing.T) {
+	dir := t.TempDir()
+	goodZip := filepath.Join(dir, "repo.zip")
+	f, err := os.Create(goodZip)
+	if err != nil {
+		t.Fatal(err)
+	}
+	zw := zip.NewWriter(f)
+	w, err := zw.Create("CORVUS-main/go.mod")
+	if err != nil {
+		t.Fatal(err)
+	}
+	w.Write([]byte("module github.com/Madis-O/CORVUS\n"))
+	zw.Close()
+	f.Close()
+
+	top, err := extractZipSafe(goodZip, filepath.Join(dir, "out"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !hasFile(filepath.Join(top, "go.mod")) {
+		t.Errorf("expected go.mod inside %q", top)
+	}
+}

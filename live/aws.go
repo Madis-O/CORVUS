@@ -6,19 +6,29 @@
 package live
 
 import (
+	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/url"
 	"os/exec"
 	"strings"
+	"time"
 )
+
+const awsTimeout = 30 * time.Second
 
 type awsRunner func(args ...string) ([]byte, error)
 
 func runAWS(args ...string) ([]byte, error) {
-	cmd := exec.Command("aws", args...)
+	ctx, cancel := context.WithTimeout(context.Background(), awsTimeout)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, "aws", args...)
 	out, err := cmd.CombinedOutput()
 	if err != nil {
+		if errors.Is(ctx.Err(), context.DeadlineExceeded) {
+			return nil, fmt.Errorf("aws %s timed out after %s", strings.Join(args[:min(2, len(args))], " "), awsTimeout)
+		}
 		return nil, fmt.Errorf("aws %s: %s (%w)", strings.Join(args[:min(2, len(args))], " "), firstLine(string(out)), err)
 	}
 	return out, nil

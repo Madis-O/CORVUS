@@ -106,4 +106,18 @@ func TestVerifyAudit(t *testing.T) {
 	if rep.Observable != 2 || rep.Seen != 1 || rep.Missed != 1 || rep.Blind != 2 {
 		t.Errorf("want observable=2 seen=1 missed=1 blind=2, got %+v", rep)
 	}
+
+	// Wrong apiGroup, empty objectRef.name, or unrelated prefix (runner2) must NOT match pods/exec on ci/runner
+	const badLog = `
+{"stage":"ResponseComplete","verb":"get","user":{"username":"system:serviceaccount:web:public-api"},"objectRef":{"apiGroup":"custom.io","resource":"pods","subresource":"exec","namespace":"ci","name":"runner"}}
+{"stage":"ResponseComplete","verb":"get","user":{"username":"system:serviceaccount:web:public-api"},"objectRef":{"resource":"pods","subresource":"exec","namespace":"ci","name":""}}
+{"stage":"ResponseComplete","verb":"get","user":{"username":"system:serviceaccount:web:public-api"},"objectRef":{"resource":"pods","subresource":"exec","namespace":"ci","name":"runner2"}}
+`
+	repBad, err := VerifyAudit(ch, strings.NewReader(badLog))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if repBad.Seen != 0 {
+		t.Errorf("mismatched apiGroup/name/prefix should not count as SEEN, got %+v", repBad)
+	}
 }

@@ -21,9 +21,10 @@ type tetragonPolicy struct {
 }
 
 type tetragonMeta struct {
-	Name      string            `yaml:"name"`
-	Namespace string            `yaml:"namespace,omitempty"`
-	Labels    map[string]string `yaml:"labels,omitempty"`
+	Name        string            `yaml:"name"`
+	Namespace   string            `yaml:"namespace,omitempty"`
+	Labels      map[string]string `yaml:"labels,omitempty"`
+	Annotations map[string]string `yaml:"annotations,omitempty"`
 }
 
 type tetragonSpec struct {
@@ -54,13 +55,27 @@ type tetragonMatchArg struct {
 
 func Tetragon(chains []scan.Chain) ([]byte, error) {
 	var docs []tetragonPolicy
-	seen := map[string]bool{}
-	add := func(p tetragonPolicy) {
-		key := p.Metadata.Namespace + "/" + p.Metadata.Name
-		if !seen[key] {
-			seen[key] = true
-			docs = append(docs, p)
+	byKey := map[string]int{}
+	add := func(hop, ns, pod string, p tetragonPolicy) {
+		// TracingPolicyNamespaced scopes to the whole namespace; merge duplicate probes per (ns, hop)
+		// and record every affected pod in metadata.annotations so two pods dont install duplicate kprobes.
+		key := ns + "/" + hop
+		if idx, exists := byKey[key]; exists {
+			cur := docs[idx].Metadata.Annotations["corvus.nullsec.nl/pods"]
+			parts := strings.Split(cur, ",")
+			if !slices.Contains(parts, pod) {
+				parts = append(parts, pod)
+				slices.Sort(parts)
+				docs[idx].Metadata.Annotations["corvus.nullsec.nl/pods"] = strings.Join(parts, ",")
+			}
+			return
 		}
+		if p.Metadata.Annotations == nil {
+			p.Metadata.Annotations = map[string]string{}
+		}
+		p.Metadata.Annotations["corvus.nullsec.nl/pods"] = pod
+		byKey[key] = len(docs)
+		docs = append(docs, p)
 	}
 
 	for _, e := range edges(chains) {
@@ -71,7 +86,7 @@ func Tetragon(chains []scan.Chain) ([]byte, error) {
 		slug := strings.ReplaceAll(pod, "_", "-")
 		switch e.How {
 		case "token":
-			add(tetragonPolicy{
+			add("token", ns, pod, tetragonPolicy{
 				APIVersion: "cilium.io/v1alpha1",
 				Kind:       "TracingPolicyNamespaced",
 				Metadata:   tetragonMeta{Name: "corvus-token-read-" + slug, Namespace: ns, Labels: map[string]string{"corvus.nullsec.nl/hop": "token"}},
@@ -87,7 +102,7 @@ func Tetragon(chains []scan.Chain) ([]byte, error) {
 				}}},
 			})
 		case "escape":
-			add(tetragonPolicy{
+			add("escape", ns, pod, tetragonPolicy{
 				APIVersion: "cilium.io/v1alpha1",
 				Kind:       "TracingPolicyNamespaced",
 				Metadata:   tetragonMeta{Name: "corvus-node-escape-" + slug, Namespace: ns, Labels: map[string]string{"corvus.nullsec.nl/hop": "escape"}},
@@ -98,7 +113,7 @@ func Tetragon(chains []scan.Chain) ([]byte, error) {
 				}},
 			})
 		case "imds":
-			add(tetragonPolicy{
+			add("imds", ns, pod, tetragonPolicy{
 				APIVersion: "cilium.io/v1alpha1",
 				Kind:       "TracingPolicyNamespaced",
 				Metadata:   tetragonMeta{Name: "corvus-imds-egress-" + slug, Namespace: ns, Labels: map[string]string{"corvus.nullsec.nl/hop": "imds"}},

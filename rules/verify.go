@@ -109,14 +109,28 @@ func countMatches(e graph.Edge, events []AuditEvent) int {
 			hits++
 			continue
 		}
+		if ev.ObjectRef.APIGroup != a.Group {
+			continue
+		}
 		if ev.ObjectRef.Resource != a.Resource {
 			continue
 		}
 		if a.Sub != "" && ev.ObjectRef.Subresource != a.Sub {
 			continue
 		}
-		if a.Name != "" && ev.ObjectRef.Name != "" && !strings.HasPrefix(ev.ObjectRef.Name, a.Name) {
-			continue
+		wantName := a.Name
+		if wantName == "" && a.Resource == "pods" {
+			if _, pod, ok := podOf(e.To); ok {
+				wantName = pod
+			}
+		}
+		if wantName != "" {
+			if ev.ObjectRef.Name == "" {
+				continue
+			}
+			if ev.ObjectRef.Name != wantName && !strings.HasPrefix(ev.ObjectRef.Name, wantName+"-") {
+				continue
+			}
 		}
 		// kubectl exec/attach/portforward shows up as get or create in real audit logs
 		verbOK := ev.Verb == a.Verb || (a.Sub == "exec" && (ev.Verb == "get" || ev.Verb == "create"))
