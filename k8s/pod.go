@@ -155,14 +155,14 @@ func (s podSpec) holes(id string) []Hole {
 			continue // not root, so the caps and most host files dont do anything for you
 		}
 		for _, raw := range c.Security.Caps.Add {
-			name := strings.TrimPrefix(strings.ToUpper(raw), "CAP_")
-			if slices.Contains(badCaps, name) || name == "SYS_PTRACE" && s.HostPID {
+			if BadCap(raw, s.HostPID) {
+				name := strings.TrimPrefix(strings.ToUpper(raw), "CAP_")
 				add(Hole{"container has " + name + ", thats enough to get to the node", "drop " + name + " in " + id})
 			}
 		}
 		for _, m := range c.Mounts {
 			for _, v := range s.Volumes {
-				if v.Name == m.Name && v.HostPath != nil && badPath(v.HostPath.Path, m.ReadOnly) {
+				if v.Name == m.Name && v.HostPath != nil && BadHostPath(v.HostPath.Path, m.ReadOnly) {
 					add(Hole{"mounts " + v.HostPath.Path + " from the node", "take the hostPath " + v.HostPath.Path + " out of " + id})
 				}
 			}
@@ -186,7 +186,17 @@ func (s podSpec) nobody(c container) bool {
 	return user != nil && *user != 0 || user == nil && nonRoot != nil && *nonRoot
 }
 
-func badPath(p string, readOnly bool) bool {
+// BadCap reports whether adding raw capability lets a root container escape to the node.
+func BadCap(raw string, hostPID bool) bool {
+	name := strings.TrimPrefix(strings.ToUpper(raw), "CAP_")
+	return slices.Contains(badCaps, name) || (name == "SYS_PTRACE" && hostPID)
+}
+
+// BadHostPath reports whether mounting host path p (read-only or read-write) lets a root container escape or steal tokens.
+func BadHostPath(p string, readOnly bool) bool {
+	if p == "" {
+		return false
+	}
 	p = path.Clean(p)
 	// talking to the container runtime works fine on a read only mount
 	if strings.HasSuffix(p, "docker.sock") || strings.HasSuffix(p, "containerd.sock") || strings.HasSuffix(p, "crio.sock") {

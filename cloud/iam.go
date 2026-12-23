@@ -114,6 +114,7 @@ func LoadDir(dir string) (*IAM, error) {
 	if !info.IsDir() {
 		return iam, nil
 	}
+	var tfBlocks []tfBlock
 	err = filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {
 		if err != nil || d.IsDir() {
 			return err
@@ -125,7 +126,7 @@ func LoadDir(dir string) (*IAM, error) {
 			if err != nil {
 				return err
 			}
-			iam.parseTF(string(raw), filepath.ToSlash(path))
+			tfBlocks = append(tfBlocks, extractTFBlocks(string(raw), filepath.ToSlash(path))...)
 		case ".json":
 			raw, err := os.ReadFile(path)
 			if err != nil {
@@ -135,6 +136,9 @@ func LoadDir(dir string) (*IAM, error) {
 		}
 		return nil
 	})
+	if len(tfBlocks) > 0 {
+		iam.applyTFBlocks(tfBlocks)
+	}
 	return iam, err
 }
 
@@ -343,9 +347,15 @@ func (iam *IAM) boundaryDoc(r *Role) (PolicyDoc, bool) {
 }
 
 // Trusts reports whether target's AssumeRolePolicyDocument allows caller to call sts:AssumeRole.
+// Explicit Deny always beats Allow.
 func (iam *IAM) Trusts(target, caller *Role) bool {
 	if len(target.Trust.Statement) == 0 {
 		return false
+	}
+	for _, st := range target.Trust.Statement {
+		if strings.EqualFold(st.Effect, "Deny") && stmtMatchesAction(st, "sts:AssumeRole") && principalMatches(st.Principal, caller) {
+			return false
+		}
 	}
 	for _, st := range target.Trust.Statement {
 		if !strings.EqualFold(st.Effect, "Allow") {

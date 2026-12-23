@@ -71,3 +71,37 @@ func TestTokens(t *testing.T) {
 		t.Error("fixed is really fixed")
 	}
 }
+
+func TestLivePodHasEscapeMatchesStaticRules(t *testing.T) {
+	const list = `{"items": [
+		{"metadata":{"name":"harmless-cap","namespace":"a"},
+		 "spec":{"containers":[{"securityContext":{"capabilities":{"add":["NET_BIND_SERVICE"]}}}]}},
+		{"metadata":{"name":"harmless-hostpath","namespace":"a"},
+		 "spec":{"volumes":[{"name":"logs","hostPath":{"path":"/var/log"}}],
+		         "containers":[{"volumeMounts":[{"name":"logs","mountPath":"/logs"}]}]}},
+		{"metadata":{"name":"nonroot-cap","namespace":"a"},
+		 "spec":{"containers":[{"securityContext":{"runAsNonRoot":true,"capabilities":{"add":["SYS_ADMIN"]}}}]}},
+		{"metadata":{"name":"real-docker-sock","namespace":"a"},
+		 "spec":{"volumes":[{"name":"dock","hostPath":{"path":"/var/run/docker.sock"}}],
+		         "containers":[{"volumeMounts":[{"name":"dock","mountPath":"/var/run/docker.sock","readOnly":true}]}]}},
+		{"metadata":{"name":"real-sys-admin","namespace":"a"},
+		 "spec":{"containers":[{"securityContext":{"capabilities":{"add":["SYS_ADMIN"]}}}]}}
+	]}`
+	l, err := readPods([]byte(list))
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]bool{
+		"harmless-cap":      false,
+		"harmless-hostpath": false,
+		"nonroot-cap":       false,
+		"real-docker-sock":  true,
+		"real-sys-admin":    true,
+	}
+	for name, exp := range want {
+		info := l.Info(k8s.Pod{NS: "a", Name: name})
+		if info.HasEscape != exp {
+			t.Errorf("%s: want HasEscape=%v, got %v", name, exp, info.HasEscape)
+		}
+	}
+}

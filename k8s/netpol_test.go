@@ -52,6 +52,22 @@ func TestNetPolIngress(t *testing.T) {
 			`{kind: NetworkPolicy, metadata: {name: other, namespace: b}, spec: {podSelector: {}, policyTypes: [Ingress]}}`,
 			1, 0,
 		},
+		"private RFC1918 ipBlock does not expose to internet": {
+			`{kind: NetworkPolicy, metadata: {name: rfc1918, namespace: a}, spec: {podSelector: {}, ingress: [{from: [{ipBlock: {cidr: 10.0.0.0/8}}]}]}}`,
+			0, 1,
+		},
+		"public /24 ipBlock allows external": {
+			`{kind: NetworkPolicy, metadata: {name: corp, namespace: a}, spec: {podSelector: {}, ingress: [{from: [{ipBlock: {cidr: 198.51.100.0/24}}]}]}}`,
+			1, 0,
+		},
+		"matchExpressions for different pod does not block web": {
+			`{kind: NetworkPolicy, metadata: {name: db-only, namespace: a}, spec: {podSelector: {matchExpressions: [{key: app, operator: In, values: [db]}]}, policyTypes: [Ingress]}}`,
+			1, 0,
+		},
+		"matchExpressions matching web blocks web": {
+			`{kind: NetworkPolicy, metadata: {name: web-only, namespace: a}, spec: {podSelector: {matchExpressions: [{key: app, operator: In, values: [web]}]}, policyTypes: [Ingress]}}`,
+			0, 1,
+		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			c := loadYAML(t, podSvc+tc.extra)

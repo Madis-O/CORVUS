@@ -318,11 +318,9 @@ func (c *Cluster) add(n *yaml.Node) error {
 		var o struct {
 			Metadata meta
 			Spec     struct {
-				Selector struct {
-					MatchLabels map[string]string `yaml:"matchLabels"`
-				} `yaml:"podSelector"`
-				Types   []string `yaml:"policyTypes"`
-				Ingress []struct {
+				Selector LabelSel `yaml:"podSelector"`
+				Types    []string `yaml:"policyTypes"`
+				Ingress  []struct {
 					From []NetPeer `yaml:"from"`
 				} `yaml:"ingress"`
 				Egress *[]struct {
@@ -334,9 +332,10 @@ func (c *Cluster) add(n *yaml.Node) error {
 			return err
 		}
 		np := NetworkPolicy{
-			NS:       ns(o.Metadata),
-			Name:     o.Metadata.Name,
-			Selector: o.Spec.Selector.MatchLabels,
+			NS:        ns(o.Metadata),
+			Name:      o.Metadata.Name,
+			Selector:  o.Spec.Selector.MatchLabels,
+			MatchExpr: o.Spec.Selector.MatchExpr,
 		}
 		if len(o.Spec.Types) > 0 {
 			np.HasIngress = hasType(o.Spec.Types, "Ingress")

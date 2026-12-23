@@ -80,6 +80,9 @@ func TestKnownDistrolessShortCircuit(t *testing.T) {
 	if !res.Checked || res.Found {
 		t.Errorf("expected known distroless to be checked=true found=false, got %+v", res)
 	}
+	if isKnownDistroless("gcr.io/distroless/base-debian12:debug") || isKnownDistroless("gcr.io/distroless/static:debug-nonroot") {
+		t.Error("distroless :debug images ship /busybox/sh and must not short-circuit as shell-less")
+	}
 }
 
 func TestParseImageRef(t *testing.T) {

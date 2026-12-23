@@ -119,3 +119,53 @@ resource "aws_iam_role_policy_attachment" "prod_adm_attach" {
 		t.Error("prod-admin trusts account root, should trust ci-deploy")
 	}
 }
+
+func TestTerraformCrossFileAndTrustDeny(t *testing.T) {
+	dir := t.TempDir()
+	const rolesTF = `
+resource "aws_iam_role" "worker" {
+  # comment with stray brace } should not break parser
+  name = "worker-role"
+  assume_role_policy = <<EOF
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {"Effect": "Allow", "Principal": {"AWS": "arn:aws:iam::123456789012:root"}, "Action": "sts:AssumeRole"},
+    {"Effect": "Deny", "Principal": {"AWS": "arn:aws:iam::123456789012:role/blocked"}, "Action": "sts:AssumeRole"}
+  ]
+}
+EOF
+}
+`
+	const attachTF = `
+resource "aws_iam_role_policy_attachment" "worker_admin" {
+  role       = aws_iam_role.worker.name
+  policy_arn = "arn:aws:iam::aws:policy/AdministratorAccess"
+}
+`
+	if err := os.WriteFile(filepath.Join(dir, "roles.tf"), []byte(rolesTF), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "attach.tf"), []byte(attachTF), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	iam, err := LoadDir(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	w, ok := iam.FindRole("worker-role")
+	if !ok {
+		t.Fatal("worker-role not found")
+	}
+	if ok, _ := iam.Allows(w, "iam:CreateUser", "*"); !ok {
+		t.Error("expected cross-file attachment to grant AdministratorAccess")
+	}
+	blocked := &Role{Name: "blocked", ARN: "arn:aws:iam::123456789012:role/blocked"}
+	if iam.Trusts(w, blocked) {
+		t.Error("explicit Deny in AssumeRolePolicyDocument must beat Allow")
+	}
+	allowed := &Role{Name: "other", ARN: "arn:aws:iam::123456789012:role/other"}
+	if !iam.Trusts(w, allowed) {
+		t.Error("non-denied role in same account should be trusted")
+	}
+}

@@ -17,6 +17,24 @@ const tokenDir = "/var/run/secrets/kubernetes.io/serviceaccount"
 
 type PodList struct{ Items []livePod }
 
+type liveSec struct {
+	Privileged bool
+	RunAsUser  *int64                 `json:"runAsUser"`
+	NonRoot    *bool                  `json:"runAsNonRoot"`
+	Groups     []int64                `json:"supplementalGroups"`
+	Caps       struct{ Add []string } `json:"capabilities"`
+}
+
+type liveContainer struct {
+	Image           string
+	SecurityContext liveSec `json:"securityContext"`
+	VolumeMounts    []struct {
+		Name      string
+		MountPath string
+		ReadOnly  bool
+	}
+}
+
 type livePod struct {
 	Metadata struct {
 		Name, Namespace string
@@ -26,31 +44,12 @@ type livePod struct {
 		ServiceAccountName string
 		NodeName           string
 		HostNetwork        bool
+		HostPID            bool
 		HostUsers          *bool
-		Containers         []struct {
-			Image           string
-			SecurityContext struct {
-				Privileged bool
-				Caps       struct{ Add []string } `json:"capabilities"`
-			} `json:"securityContext"`
-			VolumeMounts []struct {
-				Name      string
-				MountPath string
-				ReadOnly  bool
-			}
-		}
-		InitContainers []struct {
-			SecurityContext struct {
-				Privileged bool
-				Caps       struct{ Add []string } `json:"capabilities"`
-			} `json:"securityContext"`
-			VolumeMounts []struct {
-				Name      string
-				MountPath string
-				ReadOnly  bool
-			}
-		}
-		Volumes []struct {
+		SecurityContext    liveSec `json:"securityContext"`
+		Containers         []liveContainer
+		InitContainers     []liveContainer
+		Volumes            []struct {
 			Name     string
 			HostPath *struct{ Path string }
 		}
@@ -206,23 +205,49 @@ func (l PodList) Info(p k8s.Pod) LivePodInfo {
 	return info
 }
 
+func (i livePod) nobody(c liveContainer) bool {
+	if len(i.Spec.SecurityContext.Groups) > 0 {
+		return false
+	}
+	user, nonRoot := i.Spec.SecurityContext.RunAsUser, i.Spec.SecurityContext.NonRoot
+	if c.SecurityContext.RunAsUser != nil {
+		user = c.SecurityContext.RunAsUser
+	}
+	if c.SecurityContext.NonRoot != nil {
+		nonRoot = c.SecurityContext.NonRoot
+	}
+	return (user != nil && *user != 0) || (user == nil && nonRoot != nil && *nonRoot)
+}
+
 func (i livePod) hasEscape() bool {
 	if i.Spec.HostUsers != nil && !*i.Spec.HostUsers {
 		return false
 	}
-	for _, c := range i.Spec.Containers {
-		if c.SecurityContext.Privileged || len(c.SecurityContext.Caps.Add) > 0 {
-			return true
-		}
-	}
-	for _, c := range i.Spec.InitContainers {
-		if c.SecurityContext.Privileged || len(c.SecurityContext.Caps.Add) > 0 {
-			return true
-		}
-	}
+	hostPaths := map[string]string{}
 	for _, v := range i.Spec.Volumes {
 		if v.HostPath != nil && v.HostPath.Path != "" {
+			hostPaths[v.Name] = v.HostPath.Path
+		}
+	}
+	all := make([]liveContainer, 0, len(i.Spec.Containers)+len(i.Spec.InitContainers))
+	all = append(all, i.Spec.Containers...)
+	all = append(all, i.Spec.InitContainers...)
+	for _, c := range all {
+		if c.SecurityContext.Privileged {
 			return true
+		}
+		if i.nobody(c) {
+			continue
+		}
+		for _, capName := range c.SecurityContext.Caps.Add {
+			if k8s.BadCap(capName, i.Spec.HostPID) {
+				return true
+			}
+		}
+		for _, m := range c.VolumeMounts {
+			if hp, ok := hostPaths[m.Name]; ok && k8s.BadHostPath(hp, m.ReadOnly) {
+				return true
+			}
 		}
 	}
 	return false

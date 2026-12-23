@@ -29,8 +29,12 @@ type ShellResult struct {
 var shellNames = []string{"sh", "bash", "ash", "dash", "zsh", "ksh", "busybox"}
 
 // knownDistroless catches common shell-less base images immediately even offline.
+// :debug variants (e.g. gcr.io/distroless/base:debug) ship /busybox/sh, so never short-circuit those.
 func isKnownDistroless(img string) bool {
 	low := strings.ToLower(img)
+	if strings.Contains(low, ":debug") || strings.HasSuffix(low, "-debug") {
+		return false
+	}
 	return strings.Contains(low, "gcr.io/distroless/") ||
 		strings.Contains(low, "registry.k8s.io/pause") ||
 		strings.Contains(low, "k8s.gcr.io/pause") ||
@@ -76,7 +80,12 @@ func InspectImageShell(image string) ShellResult {
 			res.Err = err.Error()
 			return res
 		}
-		err = scanLayerStream(resp.Body, present)
+		if resp.StatusCode != http.StatusOK {
+			resp.Body.Close()
+			res.Err = fmt.Sprintf("registry %s returned %d for blob %s", reg, resp.StatusCode, digest)
+			return res
+		}
+		err = scanLayerStream(io.LimitReader(resp.Body, 256<<20), present)
 		resp.Body.Close()
 		if err != nil {
 			res.Err = err.Error()

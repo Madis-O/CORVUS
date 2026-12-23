@@ -141,6 +141,22 @@ func TestProveAWSIAMSimulatorAndTrust(t *testing.T) {
 	if !strings.Contains(strings.Join(notes3, "\n"), "AWS IAM simulator") {
 		t.Errorf("expected AWS simulator block note, got %v", notes3)
 	}
+
+	// 4. Self-scoped iam:AttachRolePolicy must pass the role ARN as resource, not "*"
+	selfRole := "arn:aws:iam::123456789012:role/self-admin"
+	var gotRes string
+	gSelf := graph.Graph{}
+	gSelf.Add(graph.Edge{From: "cloud/aws " + selfRole, To: "cloud-admin", How: "aws-privesc", Why: "iam:AttachRolePolicy via inline (can attach AdministratorAccess to itself)"})
+	hooksSelf := proveHooks{
+		awsSim: func(arn string, acts []string, res string) SimResult {
+			gotRes = res
+			return SimResult{Checked: true, Allowed: true, Reason: "allowed"}
+		},
+	}
+	_, _, _ = proveWith(c, gSelf, PodList{}, nil, false, hooksSelf, nil)
+	if gotRes != selfRole {
+		t.Errorf("expected self-scoped resource %q, got %q", selfRole, gotRes)
+	}
 }
 
 func TestProveDropsDifferentNodesAndPodSecurity(t *testing.T) {

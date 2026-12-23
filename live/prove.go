@@ -404,7 +404,7 @@ func verifyEdge(
 		if !ok {
 			return true, ""
 		}
-		actions, resource := awsActionsForEdge(e)
+		actions, resource := awsActionsForEdge(e, arn)
 		if len(actions) == 0 {
 			return true, ""
 		}
@@ -434,7 +434,7 @@ func saUserFromSrc(src string) string {
 	return ""
 }
 
-func awsActionsForEdge(e *graph.Edge) ([]string, string) {
+func awsActionsForEdge(e *graph.Edge, roleARN string) ([]string, string) {
 	switch e.How {
 	case "aws-admin":
 		return []string{"iam:CreateUser", "sts:AssumeRole", "s3:GetObject"}, "*"
@@ -447,26 +447,31 @@ func awsActionsForEdge(e *graph.Edge) ([]string, string) {
 		}
 		return []string{"secretsmanager:GetSecretValue"}, "*"
 	case "aws-privesc":
+		selfRes := "*"
+		if roleARN != "" {
+			selfRes = roleARN
+		}
 		for _, cand := range []struct {
-			needle  string
-			actions []string
+			needle   string
+			actions  []string
+			resource string
 		}{
-			{"lambda:CreateFunction", []string{"iam:PassRole", "lambda:CreateFunction", "lambda:InvokeFunction"}},
-			{"Lambda create/invoke", []string{"iam:PassRole", "lambda:CreateFunction", "lambda:InvokeFunction"}},
-			{"ec2:RunInstances", []string{"iam:PassRole", "ec2:RunInstances"}},
-			{"ECS RunTask", []string{"iam:PassRole", "ecs:RegisterTaskDefinition", "ecs:RunTask"}},
-			{"glue:CreateDevEndpoint", []string{"iam:PassRole", "glue:CreateDevEndpoint"}},
-			{"iam:AttachRolePolicy", []string{"iam:AttachRolePolicy"}},
-			{"iam:PutRolePolicy", []string{"iam:PutRolePolicy"}},
-			{"iam:CreatePolicyVersion", []string{"iam:CreatePolicyVersion"}},
-			{"iam:SetDefaultPolicyVersion", []string{"iam:SetDefaultPolicyVersion"}},
-			{"iam:UpdateAssumeRolePolicy", []string{"iam:UpdateAssumeRolePolicy"}},
+			{"lambda:CreateFunction", []string{"iam:PassRole", "lambda:CreateFunction", "lambda:InvokeFunction"}, "*"},
+			{"Lambda create/invoke", []string{"iam:PassRole", "lambda:CreateFunction", "lambda:InvokeFunction"}, "*"},
+			{"ec2:RunInstances", []string{"iam:PassRole", "ec2:RunInstances"}, "*"},
+			{"ECS RunTask", []string{"iam:PassRole", "ecs:RegisterTaskDefinition", "ecs:RunTask"}, "*"},
+			{"glue:CreateDevEndpoint", []string{"iam:PassRole", "glue:CreateDevEndpoint"}, "*"},
+			{"iam:AttachRolePolicy", []string{"iam:AttachRolePolicy"}, selfRes},
+			{"iam:PutRolePolicy", []string{"iam:PutRolePolicy"}, selfRes},
+			{"iam:CreatePolicyVersion", []string{"iam:CreatePolicyVersion"}, "*"},
+			{"iam:SetDefaultPolicyVersion", []string{"iam:SetDefaultPolicyVersion"}, "*"},
+			{"iam:UpdateAssumeRolePolicy", []string{"iam:UpdateAssumeRolePolicy"}, "*"},
 		} {
 			if strings.Contains(e.Why, cand.needle) {
-				return cand.actions, "*"
+				return cand.actions, cand.resource
 			}
 		}
-		return []string{"iam:AttachRolePolicy"}, "*"
+		return []string{"iam:AttachRolePolicy"}, selfRes
 	}
 	return nil, "*"
 }

@@ -17,20 +17,25 @@ var (
 	reHeredoc  = regexp.MustCompile(`(?m)^\s*([a-zA-Z0-9_]+)\s*=\s*<<-?([A-Za-z0-9_]+)\r?\n`)
 )
 
-func (iam *IAM) parseTF(src, file string) {
-	type block struct {
-		kind, id, body string
-	}
-	var blocks []block
+type tfBlock struct {
+	kind, id, body, file string
+}
+
+func extractTFBlocks(src, file string) []tfBlock {
+	var blocks []tfBlock
 	for _, loc := range reResource.FindAllStringSubmatchIndex(src, -1) {
 		kind := src[loc[2]:loc[3]]
 		id := src[loc[4]:loc[5]]
 		start := loc[1]
 		end := matchBrace(src, start-1)
 		if end > start {
-			blocks = append(blocks, block{kind, id, src[start:end]})
+			blocks = append(blocks, tfBlock{kind, id, src[start:end], file})
 		}
 	}
+	return blocks
+}
+
+func (iam *IAM) applyTFBlocks(blocks []tfBlock) {
 	if len(blocks) == 0 {
 		return
 	}
@@ -38,7 +43,7 @@ func (iam *IAM) parseTF(src, file string) {
 	roleByTF := map[string]string{}   // tf resource id -> role name
 	policyByTF := map[string]string{} // tf resource id -> policy key/arn
 
-	// pass 1: roles and standalone policies
+	// pass 1: roles and standalone policies across all .tf files
 	for _, b := range blocks {
 		attrs := parseAttrs(b.body)
 		switch b.kind {
@@ -48,7 +53,7 @@ func (iam *IAM) parseTF(src, file string) {
 				name = b.id
 			}
 			roleByTF[b.id] = name
-			r := Role{Name: name, ARN: attrs["arn"], Source: file}
+			r := Role{Name: name, ARN: attrs["arn"], Source: b.file}
 			if raw := attrs["assume_role_policy"]; raw != "" {
 				if d, ok := decodeDoc(json.RawMessage(raw)); ok {
 					r.Trust = d
@@ -80,7 +85,7 @@ func (iam *IAM) parseTF(src, file string) {
 		}
 	}
 
-	// pass 2: inline role policies and managed attachments
+	// pass 2: inline role policies and managed attachments across all .tf files
 	for _, b := range blocks {
 		attrs := parseAttrs(b.body)
 		rname := attrs["role"]
@@ -98,7 +103,7 @@ func (iam *IAM) parseTF(src, file string) {
 			}
 			if raw := attrs["policy"]; raw != "" {
 				if d, ok := decodeDoc(json.RawMessage(raw)); ok {
-					iam.AddRole(Role{Name: rname, Source: file, Inline: []NamedDoc{{Name: "aws_iam_role_policy/" + pname, Doc: d}}})
+					iam.AddRole(Role{Name: rname, Source: b.file, Inline: []NamedDoc{{Name: "aws_iam_role_policy/" + pname, Doc: d}}})
 				}
 			}
 		case "aws_iam_role_policy_attachment":
@@ -107,7 +112,7 @@ func (iam *IAM) parseTF(src, file string) {
 				parn = resolved
 			}
 			if parn != "" {
-				iam.AddRole(Role{Name: rname, Source: file, Attached: []string{parn}})
+				iam.AddRole(Role{Name: rname, Source: b.file, Attached: []string{parn}})
 			}
 		}
 	}
@@ -160,6 +165,14 @@ func matchBrace(s string, open int) int {
 	depth := 0
 	inStr := false
 	for i := open; i < len(s); i++ {
+		if !inStr {
+			if s[i] == '#' || (s[i] == '/' && i+1 < len(s) && s[i+1] == '/') {
+				for i < len(s) && s[i] != '\n' {
+					i++
+				}
+				continue
+			}
+		}
 		switch s[i] {
 		case '"':
 			if i == 0 || s[i-1] != '\\' {
