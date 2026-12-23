@@ -51,3 +51,42 @@ func TestIngressStaysInItsNamespace(t *testing.T) {
 		t.Errorf("only a should be public, got %v", got)
 	}
 }
+
+func TestEmptyYAMLDocsDoNotPanic(t *testing.T) {
+	const y = `
+# rendered by helm
+---
+---
+# comment-only doc
+---
+apiVersion: v1
+kind: Pod
+metadata: {name: web, namespace: app, labels: {app: web}}
+spec:
+  containers: [{name: web, image: nginx}]
+---
+`
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "helm.yaml"), []byte(y), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	c, err := Load(dir)
+	if err != nil {
+		t.Fatalf("empty docs caused error: %v", err)
+	}
+	if len(c.Pods) != 1 {
+		t.Fatalf("want 1 pod, got %d", len(c.Pods))
+	}
+}
+
+func TestPodSameHandlesNilAutomount(t *testing.T) {
+	yes := true
+	a := Pod{SA: SA{NS: "app", Name: "web"}}
+	b := Pod{SA: SA{NS: "app", Name: "web"}, Automount: &yes}
+	if a.same(b) || b.same(a) {
+		t.Error("nil vs non-nil Automount should not be equal")
+	}
+	if !a.same(Pod{SA: SA{NS: "app", Name: "web"}}) {
+		t.Error("two nil Automount pods with same fields should match")
+	}
+}

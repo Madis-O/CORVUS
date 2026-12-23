@@ -54,8 +54,10 @@ type Result struct {
 	Tokens  []live.TokenCheck
 	Down    map[string]bool // nil = nobody looked
 	Where   map[string]string
-	Notes   []string // could change your mind about the result
-	Dropped []string // the real cluster said no
+	PodKind map[string]string // pod id -> Deployment/StatefulSet/DaemonSet/Pod
+	PodSA   map[string]string // pod id -> serviceAccountName
+	Notes   []string          // could change your mind about the result
+	Dropped []string          // the real cluster said no
 }
 
 func Run(o Options) (*Result, error) {
@@ -68,6 +70,12 @@ func Run(o Options) (*Result, error) {
 		c.Minor = o.Minor
 	}
 	r.Where = c.Where
+	r.PodKind = map[string]string{}
+	r.PodSA = map[string]string{}
+	for _, p := range c.Pods {
+		r.PodKind[p.ID()] = p.Kind
+		r.PodSA[p.ID()] = p.SA.Name
+	}
 	r.Notes = append(r.Notes, c.Notes()...)
 	r.Notes = append(r.Notes, c.BlockedDoors()...)
 

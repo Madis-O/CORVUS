@@ -58,3 +58,25 @@ func TestGenerateIMDSNetPol(t *testing.T) {
 		t.Errorf("expected IMDS NetworkPolicy in guardrails:\n%s", string(b.Guardrails))
 	}
 }
+
+func TestPatchUsesRealWorkloadOrSA(t *testing.T) {
+	r := &scan.Result{
+		Single:  []string{"stop mounting the token in pod/web/shop"},
+		PodKind: map[string]string{"pod/web/shop": "Deployment"},
+		PodSA:   map[string]string{"pod/web/shop": "shop-sa"},
+	}
+	b := Generate(r)
+	if !strings.Contains(string(b.Commands), "kubectl -n web patch deployment shop") {
+		t.Errorf("expected Deployment patch, got:\n%s", string(b.Commands))
+	}
+
+	rPod := &scan.Result{
+		Single:  []string{"stop mounting the token in pod/web/bare"},
+		PodKind: map[string]string{"pod/web/bare": "Pod"},
+		PodSA:   map[string]string{"pod/web/bare": "actual-sa"},
+	}
+	bPod := Generate(rPod)
+	if !strings.Contains(string(bPod.Commands), "kubectl -n web patch sa actual-sa") {
+		t.Errorf("expected real SA name actual-sa, got:\n%s", string(bPod.Commands))
+	}
+}

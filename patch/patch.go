@@ -111,7 +111,7 @@ spec:
 	}
 	for _, f := range chosen {
 		fmt.Fprintf(&sh, "# FIX: %s\n", f)
-		if cmd := toKubectl(f, r.Where); cmd != "" {
+		if cmd := toKubectl(f, r); cmd != "" {
 			fmt.Fprintf(&sh, "# %s\n\n", cmd)
 		} else {
 			sh.WriteString("# (edit the manifest directly, then re-run corvus run to confirm 0 chains)\n\n")
@@ -127,14 +127,24 @@ spec:
 	return b
 }
 
-func toKubectl(fix string, where map[string]string) string {
+func toKubectl(fix string, r *scan.Result) string {
+	where := r.Where
 	switch {
 	case strings.HasPrefix(fix, "stop mounting the token in pod/"):
 		id := strings.TrimPrefix(fix, "stop mounting the token in ")
 		ns, name := splitID(id)
 		if ns != "" {
 			loc := locNote(where[id])
-			return fmt.Sprintf("kubectl -n %s patch sa %s -p '{\"automountServiceAccountToken\":false}'  # then rollout restart %s%s", ns, name, name, loc)
+			switch strings.ToLower(r.PodKind[id]) {
+			case "deployment", "statefulset", "daemonset":
+				kind := strings.ToLower(r.PodKind[id])
+				return fmt.Sprintf("kubectl -n %s patch %s %s --type=merge -p '{\"spec\":{\"template\":{\"spec\":{\"automountServiceAccountToken\":false}}}}'%s", ns, kind, name, loc)
+			}
+			sa := r.PodSA[id]
+			if sa == "" {
+				sa = "default"
+			}
+			return fmt.Sprintf("kubectl -n %s patch sa %s -p '{\"automountServiceAccountToken\":false}'  # then recreate pod %s%s", ns, sa, name, loc)
 		}
 	case strings.HasPrefix(fix, "set pod-security.kubernetes.io/enforce: baseline on ns/"):
 		ns := strings.TrimPrefix(fix, "set pod-security.kubernetes.io/enforce: baseline on ns/")

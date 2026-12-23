@@ -98,7 +98,12 @@ func proveWith(c *k8s.Cluster, g graph.Graph, pods PodList, liveSecrets map[stri
 		if err, seen := dryCache[key]; seen {
 			return err
 		}
-		raw, _ := json.Marshal(obj)
+		var raw []byte
+		if b, ok := obj.([]byte); ok {
+			raw = b
+		} else {
+			raw, _ = json.Marshal(obj)
+		}
 		err := hooks.dryRun(asUser, raw)
 		if err != nil && asUser != "" && strings.Contains(err.Error(), "cannot impersonate") {
 			err = hooks.dryRun("", raw)

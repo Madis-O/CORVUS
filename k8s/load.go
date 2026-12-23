@@ -116,6 +116,9 @@ func (c *Cluster) read(r io.Reader, from string) error {
 		if err != nil {
 			return fmt.Errorf("%w (helm or kustomize? render it first)", err)
 		}
+		if len(doc.Content) == 0 {
+			continue
+		}
 		if err := c.add(doc.Content[0]); err != nil {
 			return err
 		}
@@ -478,7 +481,14 @@ func (c *Cluster) merge() {
 }
 
 func (p Pod) same(q Pod) bool {
-	return p.SA == q.SA && *p.Automount == *q.Automount && p.HostPort == q.HostPort && p.HostNetwork == q.HostNetwork && slices.Equal(p.Holes, q.Holes)
+	return p.SA == q.SA && boolPtrEq(p.Automount, q.Automount) && p.HostPort == q.HostPort && p.HostNetwork == q.HostNetwork && slices.Equal(p.Holes, q.Holes)
+}
+
+func boolPtrEq(a, b *bool) bool {
+	if a == nil || b == nil {
+		return a == b
+	}
+	return *a == *b
 }
 
 func (c *Cluster) at(id string, n *yaml.Node) {

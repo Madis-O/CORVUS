@@ -169,14 +169,19 @@ func TestProveDropsDifferentNodesAndPodSecurity(t *testing.T) {
 		graph.Edge{From: "sa/web/website", To: "node/any", How: "privpod", Probe: "ci", Ask: k8s.Ask{SA: k8s.SA{NS: "web", Name: "website"}, NS: "ci"}},
 	)
 
+	var seenManifest []byte
 	hooks := proveHooks{
-		dryRun: func(string, []byte) error {
+		dryRun: func(_ string, manifest []byte) error {
+			seenManifest = manifest
 			return errors.New(`pods "corvus-dry-run" is forbidden: violates PodSecurity "baseline:latest": privileged`)
 		},
 	}
 	got, notes, err := proveWith(c, g, pods, nil, false, hooks, nil)
 	if err != nil {
 		t.Fatal(err)
+	}
+	if !strings.HasPrefix(string(seenManifest), "{") || !strings.Contains(string(seenManifest), `"kind":"Pod"`) {
+		t.Errorf("privpod dry-run sent malformed manifest (double-marshaled?): %s", string(seenManifest))
 	}
 	if got.Path("pod/web/website", "cluster-admin") != nil {
 		t.Error("pods are on different live nodes, chain should have been dropped")
